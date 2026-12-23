@@ -1,0 +1,21 @@
+{
+  "name": "twiggy-genie",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @twiggy/api --filter @twiggy/web dev",
+    "dev:api": "pnpm --filter @twiggy/api dev",
+    "dev:web": "pnpm --filter @twiggy/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:push": "pnpm --filter @twiggy/core db:push",
+    "db:generate": "pnpm --filter @twiggy/core db:generate",
+    "db:migrate": "pnpm --filter @twiggy/core db:migrate",
+    "seed": "pnpm --filter @twiggy/core seed",
+    "eval": "pnpm --filter @twiggy/evals eval"
+  }
+}

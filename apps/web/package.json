@@ -1,0 +1,10 @@
+{
+  "name": "@twiggy/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "echo \"web app starts in Phase 4\"",
+    "typecheck": "echo \"web app starts in Phase 4\"",
+    "build": "echo \"web app starts in Phase 4\""
+  }
+}

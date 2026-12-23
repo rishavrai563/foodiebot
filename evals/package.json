@@ -1,0 +1,9 @@
+{
+  "name": "@twiggy/evals",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "eval": "echo \"evals start in Phase 5\"",
+    "typecheck": "echo \"evals start in Phase 5\""
+  }
+}
