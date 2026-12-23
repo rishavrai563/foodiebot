@@ -7,6 +7,7 @@ import {
   addToCartInputSchema,
   cancelOrder,
   clearCart,
+  count,
   createApiToken,
   createEvalUserAndToken,
   deleteSession,
@@ -29,6 +30,7 @@ import {
   schema,
   signupSchema,
   signupUser,
+  sql,
   startSimulatorWorker,
   toPublicUser,
   trackOrder,
@@ -38,11 +40,11 @@ import {
   viewCart,
 } from '@twiggy/core';
 import type { UserRow } from '@twiggy/core/db/schema';
-import { count, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
+import { mcpHandler } from './mcp.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
@@ -420,6 +422,42 @@ app.get('/api/orders/:id/events', requireAuth, async (c) => {
         break;
       }
     }
+  });
+});
+
+// MCP Streamable HTTP endpoint (exact path: /mcp)
+app.all('/mcp', async (c) => {
+  const origin = c.req.header('origin');
+  if (origin && !allowedOrigins.includes(origin)) {
+    return c.json({ code: 'UNAUTHORIZED', message: 'Origin not allowed.' }, 403);
+  }
+
+  const authHeader = c.req.header('authorization') ?? '';
+  if (!authHeader.toLowerCase().startsWith('bearer ')) {
+    c.header('WWW-Authenticate', 'Bearer');
+    return c.json({ code: 'UNAUTHORIZED', message: 'Bearer token required.' }, 401);
+  }
+
+  const rawToken = authHeader.slice(7).trim();
+  if (!rawToken) {
+    c.header('WWW-Authenticate', 'Bearer');
+    return c.json({ code: 'UNAUTHORIZED', message: 'Bearer token required.' }, 401);
+  }
+
+  const { db } = getDatabase();
+  const user = await getUserByApiToken(db, rawToken);
+  if (!user) {
+    c.header('WWW-Authenticate', 'Bearer');
+    return c.json({ code: 'UNAUTHORIZED', message: 'Invalid or expired bearer token.' }, 401);
+  }
+
+  return mcpHandler.fetch(c.req.raw, {
+    authInfo: {
+      token: rawToken,
+      clientId: 'twiggy',
+      scopes: [],
+      extra: { userId: user.id },
+    },
   });
 });
 

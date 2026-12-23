@@ -4,6 +4,17 @@
   "private": true,
   "scripts": {
     "eval": "echo \"evals start in Phase 5\"",
-    "typecheck": "echo \"evals start in Phase 5\""
+    "redteam": "tsx src/redteam.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@twiggy/core": "workspace:^",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
   }
 }

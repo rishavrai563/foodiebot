@@ -4,15 +4,15 @@ AI-powered food ordering system for Twiggy: Commerce API, Streamable HTTP MCP se
 
 ## Status
 
-In active development (Phase 2 complete).
+In active development (Phase 3 complete).
 
 | Area | Status |
 | --- | --- |
 | M1 Auth and profile | Done (API + core; web UI in Phase 4) |
 | M2 Commerce API | Done (verified end-to-end to DELIVERED) |
-| M3 MCP server | Not started (Phase 3) |
+| M3 MCP server | Done (`/mcp`, 8 tools, 17/17 red-team passing) |
 | M4 Genie agent | Not started (Phase 4) |
-| M5 Guardrails in code | Done in `packages/core/src/rules.ts` |
+| M5 Guardrails in code | Done (verified by unit + 17/17 red-team tests) |
 | M6 Evals | Not started (Phase 5) |
 | G1 Streaming + tool trace | Not started |
 | G2 Preference memory | Core helper ready (`getUsualOrderSummary`) |
@@ -42,3 +42,4 @@ In active development (Phase 2 complete).
 | --- | --- | --- | --- |
 | 2026-12-23 | Antigravity | `.gitignore`, `.env.example`, dataset copy into `data/`, Phase 1 pnpm monorepo scaffold, Docker Compose Postgres config, Drizzle DB schema, idempotent seed script, Hono API `/health` route & Dockerfile | Configured Git auth, started Docker Desktop, approved Node v25.4.0 and `pnpm@10` install; requested keeping `Twiggy_Genie_instructions.md` local-only |
 | 2026-12-23 | Antigravity | Phase 2 core domain (`errors`, `clock`, `geo`, `rules`, `schemas`, `auth`, `catalog`, `cart`, `orders`, `simulator`), 16 Vitest unit tests, Hono REST API routes, rate-limited `/api/eval/token`, SSE `/api/orders/:id/events`, verified full order lifecycle to `DELIVERED` | Pending review |
+| 2026-12-23 | Antigravity | Phase 3 Streamable HTTP MCP server (`/mcp`) with exact 8 tools, bearer auth + Origin check, typed Zod v4 schemas, structured error codes, and 17-case MCP red-team suite (`evals/src/redteam.ts`, 17/17 passed); removed duplicate `drizzle-orm` peers | Pending review (MCP Inspector check optional) |

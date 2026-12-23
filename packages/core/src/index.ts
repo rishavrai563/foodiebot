@@ -10,3 +10,4 @@ export * from './catalog.js';
 export * from './cart.js';
 export * from './orders.js';
 export * from './simulator.js';
+export { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';

@@ -70,7 +70,7 @@ export const addToCartInputSchema = z.object({
 });
 
 export const placeOrderInputSchema = z.object({
-  confirmation_id: z.string().min(1).max(200),
+  confirmation_id: z.string().max(200),
   confirm_high_value: z.boolean().optional(),
   confirm_over_budget: z.boolean().optional(),
 });
