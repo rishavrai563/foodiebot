@@ -7,6 +7,9 @@ node_modules/
 .env.*
 !.env.example
 
+# Local-only spec
+Twiggy_Genie_instructions.md
+
 # Archives and raw extracted dataset folder (copied into data/)
 *.zip
 twiggy_genie_v1/
