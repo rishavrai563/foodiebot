@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { eq, getDatabase, inArray, processDueOrderTransitions, schema, sha256 } from '@twiggy/core';
+import { eq, getDatabase, inArray, now, processDueOrderTransitions, schema, sha256 } from '@twiggy/core';
 
 const BASE_URL = (process.env.SMOKE_TEST_URL ?? process.env.PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const MCP_URL = `${BASE_URL}/mcp`;
@@ -278,7 +278,7 @@ async function main() {
 
       // Advance order 2 to ACCEPTED -> cancel succeeds
       const id2 = await placeOne();
-      let t = new Date(Date.now() + 2 * 60_000);
+      let t = new Date(now().getTime() + 2 * 60_000);
       await processDueOrderTransitions(db, { at: t, simSpeed: 10 });
       const tr2 = (await (await fetch(`${BASE_URL}/api/orders/${id2}`, { headers })).json()) as { status: string };
       assert.equal(tr2.status, 'ACCEPTED');
