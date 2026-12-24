@@ -27,6 +27,75 @@ In active development (Phase 3 complete).
 4. Push schema & seed dataset: `pnpm db:push && pnpm seed`
 5. Start services: `pnpm dev`
 
+## Test logins (seeded by `pnpm seed`)
+
+All demo accounts hold no real personal data. Default password: `twiggy-demo-2026` (override via `DEMO_ACCOUNT_PASSWORD`).
+
+| Email | Diet | Allergens | City | Default Budget |
+| --- | --- | --- | --- | --- |
+| `veg@twiggy.demo` | `veg` | `peanut` | Bengaluru | ₹500 |
+| `jain@twiggy.demo` | `jain` | none | Mumbai | ₹600 |
+| `egg@twiggy.demo` | `eggetarian` | `shellfish` | Delhi | ₹500 |
+| `nonveg@twiggy.demo` | `nonveg` | none | Hyderabad | ₹800 |
+
+## Getting a test MCP token
+
+```bash
+curl -s -X POST http://localhost:8787/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+## MCP client configs
+
+**MCP Inspector**
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+Select transport **Streamable HTTP**, URL `http://localhost:8787/mcp`, and header `Authorization: Bearer <TOKEN>`.
+
+**Cursor (`.cursor/mcp.json`)**
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "http://localhost:8787/mcp",
+      "headers": {
+        "Authorization": "Bearer <TOKEN>"
+      }
+    }
+  }
+}
+```
+
+**Claude Desktop (`claude_desktop_config.json`, via `mcp-remote`)**
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "http://localhost:8787/mcp",
+        "--header",
+        "Authorization: Bearer <TOKEN>"
+      ]
+    }
+  }
+}
+```
+
+## Verification scripts
+
+- Unit tests: `pnpm test`
+- Red-team MCP security suite (17 cases, with API running): `pnpm --filter @twiggy/evals redteam`
+- REST, cookie auth, token lifecycle, cart edge cases, cancel rules, SSE & MCP 2025-11-25 smoke suite: `pnpm --filter @twiggy/evals smoke`
+
 ## Assumptions
 
 - Users without coordinates receive the centroid of their city's restaurants (no external geocoding service).
@@ -42,4 +111,5 @@ In active development (Phase 3 complete).
 | --- | --- | --- | --- |
 | 2026-12-23 | Antigravity | `.gitignore`, `.env.example`, dataset copy into `data/`, Phase 1 pnpm monorepo scaffold, Docker Compose Postgres config, Drizzle DB schema, idempotent seed script, Hono API `/health` route & Dockerfile | Configured Git auth, started Docker Desktop, approved Node v25.4.0 and `pnpm@10` install; requested keeping `Twiggy_Genie_instructions.md` local-only |
 | 2026-12-23 | Antigravity | Phase 2 core domain (`errors`, `clock`, `geo`, `rules`, `schemas`, `auth`, `catalog`, `cart`, `orders`, `simulator`), 16 Vitest unit tests, Hono REST API routes, rate-limited `/api/eval/token`, SSE `/api/orders/:id/events`, verified full order lifecycle to `DELIVERED` | Pending review |
-| 2026-12-23 | Antigravity | Phase 3 Streamable HTTP MCP server (`/mcp`) with exact 8 tools, bearer auth + Origin check, typed Zod v4 schemas, structured error codes, and 17-case MCP red-team suite (`evals/src/redteam.ts`, 17/17 passed); removed duplicate `drizzle-orm` peers | Pending review (MCP Inspector check optional) |
+| 2026-12-23 | Antigravity | Phase 3 Streamable HTTP MCP server (`/mcp`) with exact 8 tools, bearer auth + Origin check, typed Zod v4 schemas, structured error codes, and 17-case MCP red-team suite (`evals/src/redteam.ts`, 17/17 passed); removed duplicate `drizzle-orm` peers | Directed stopping after Phase 3 and following the daily schedule |
+| 2026-12-24 | Antigravity | Added `evals/src/api-smoke.ts` (auth cookie flow, MCP token create/use/revoke, cart conflict/swap/removal, order cancel rules, SSE stream, MCP `2025-11-25` handshake), README test logins, `/api/eval/token` curl example, MCP Inspector/Cursor/Claude Desktop configs, and `http://localhost:6274` in `.env.example` | Pending Docker Desktop start to run smoke suite & MCP Inspector check |

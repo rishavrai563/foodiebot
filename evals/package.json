@@ -5,6 +5,7 @@
   "scripts": {
     "eval": "echo \"evals start in Phase 5\"",
     "redteam": "tsx src/redteam.ts",
+    "smoke": "tsx src/api-smoke.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
