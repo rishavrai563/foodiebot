@@ -2,9 +2,33 @@
   "name": "@twiggy/web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "echo \"web app starts in Phase 4\"",
-    "typecheck": "echo \"web app starts in Phase 4\"",
-    "build": "echo \"web app starts in Phase 4\""
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "4.0.148",
+    "@ai-sdk/mcp": "2.0.121",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@twiggy/core": "workspace:*",
+    "ai": "7.1.17",
+    "dotenv": "^16.4.7",
+    "lucide-react": "^0.544.0",
+    "next": "16.5.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "postcss": "^8.5.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.3"
   }
 }

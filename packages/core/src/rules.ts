@@ -1,5 +1,5 @@
-import { isRestaurantOpen } from './clock.js';
-import type { TwiggyErrorCode } from './errors.js';
+import { isRestaurantOpen } from './clock';
+import type { TwiggyErrorCode } from './errors';
 
 export type Diet = 'veg' | 'jain' | 'eggetarian' | 'nonveg';
 
@@ -84,12 +84,17 @@ export function expandAllergens(rawList: readonly string[]): ExpandedAllergens {
     switch (token) {
       case 'groundnut':
       case 'groundnuts':
+      case 'moongfali':
+      case 'moongphali':
+      case 'mungfali':
       case 'peanut':
       case 'peanuts':
         canonical.add('peanut');
         break;
       case 'milk':
       case 'lactose':
+      case 'doodh':
+      case 'dudh':
       case 'dairy':
         canonical.add('dairy');
         break;
@@ -123,6 +128,8 @@ export function expandAllergens(rawList: readonly string[]): ExpandedAllergens {
         break;
       case 'egg':
       case 'eggs':
+      case 'anda':
+      case 'ande':
         canonical.add('egg');
         break;
       default:

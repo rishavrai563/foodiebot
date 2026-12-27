@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { getSimSpeed, now } from './clock.js';
-import type { Database } from './db/index.js';
-import { orderEvents, orders } from './db/schema.js';
+import { getSimSpeed, now } from './clock';
+import type { Database } from './db/index';
+import { orderEvents, orders } from './db/schema';
 import { eq } from 'drizzle-orm';
 
 export type OrderStatus =

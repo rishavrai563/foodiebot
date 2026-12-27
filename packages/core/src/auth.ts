@@ -1,13 +1,13 @@
 import crypto from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
-import { now } from './clock.js';
-import type { Database } from './db/index.js';
-import { apiTokens, sessions, users, type UserRow } from './db/schema.js';
-import { TwiggyError } from './errors.js';
-import { getCityCentroid, normalizeCity } from './geo.js';
-import { normalizeAllergenList } from './rules.js';
-import type { EvalTokenInput, SignupInput, UpdateProfileInput } from './schemas.js';
+import { now } from './clock';
+import type { Database } from './db/index';
+import { apiTokens, sessions, users, type UserRow } from './db/schema';
+import { TwiggyError } from './errors';
+import { getCityCentroid, normalizeCity } from './geo';
+import { normalizeAllergenList } from './rules';
+import type { EvalTokenInput, SignupInput, UpdateProfileInput } from './schemas';
 
 export type PublicUser = {
   id: string;

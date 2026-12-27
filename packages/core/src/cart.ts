@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { isRestaurantOpen, now } from './clock.js';
-import type { Database } from './db/index.js';
+import { isRestaurantOpen, now } from './clock';
+import type { Database } from './db/index';
 import {
   cartItems,
   carts,
@@ -9,11 +9,11 @@ import {
   restaurants,
   type CartRow,
   type UserRow,
-} from './db/schema.js';
-import { TwiggyError } from './errors.js';
-import { computeDistanceEta } from './geo.js';
-import { checkDish, normalizeAllergenList } from './rules.js';
-import type { AddToCartInput, CartDTO } from './schemas.js';
+} from './db/schema';
+import { TwiggyError } from './errors';
+import { computeDistanceEta } from './geo';
+import { checkDish, normalizeAllergenList } from './rules';
+import type { AddToCartInput, CartDTO } from './schemas';
 
 export type DbOrTx = Pick<Database, 'select' | 'insert' | 'update' | 'delete'>;
 

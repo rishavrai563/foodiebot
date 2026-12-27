@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hash } from '@node-rs/argon2';
 import { count, sql } from 'drizzle-orm';
-import { createDatabase, schema } from './index.js';
+import { createDatabase, schema } from './index';
 
 interface RawRestaurant {
   id: string;

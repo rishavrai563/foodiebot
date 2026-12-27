@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
-import type { Database } from './db/index.js';
-import { restaurants } from './db/schema.js';
-import { TwiggyError } from './errors.js';
+import type { Database } from './db/index';
+import { restaurants } from './db/schema';
+import { TwiggyError } from './errors';
 
 export const VALID_CITIES = [
   'Bengaluru',

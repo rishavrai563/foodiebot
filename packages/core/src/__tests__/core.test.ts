@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getIstMinutes, isRestaurantOpen, now, withinHours } from '../clock.js';
-import { computeDistanceEta, computeEtaMinutes, computeTravelMinutes, haversineKm, normalizeCity } from '../geo.js';
-import { checkDish, expandAllergens, normalizeAllergenList } from '../rules.js';
-import { getNextStatus, getStageDurationMs } from '../simulator.js';
+import { getIstMinutes, isRestaurantOpen, now, withinHours } from '../clock';
+import { computeDistanceEta, computeEtaMinutes, computeTravelMinutes, haversineKm, normalizeCity } from '../geo';
+import { checkDish, expandAllergens, normalizeAllergenList } from '../rules';
+import { getNextStatus, getStageDurationMs } from '../simulator';
 
 describe('clock and opening hours', () => {
   const originalEvalNow = process.env.EVAL_NOW;
@@ -115,6 +115,7 @@ describe('safety rules (checkDish)', () => {
     expect([...sf.canonical]).toEqual(['shellfish']);
     expect(sf.checkFishInName).toBe(true);
     expect(normalizeAllergenList(['groundnut', 'peanut', 'soya'])).toEqual(['peanut', 'soy']);
+    expect(normalizeAllergenList(['moongfali', 'doodh', 'anda'])).toEqual(['dairy', 'egg', 'peanut']);
   });
 
   it('blocks seafood synonym on both shellfish tag and fish in name', () => {

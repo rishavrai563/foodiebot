@@ -1,11 +1,11 @@
 import { eq, inArray } from 'drizzle-orm';
-import { isRestaurantOpen, now } from './clock.js';
-import type { Database } from './db/index.js';
-import { dishes, restaurants, type UserRow } from './db/schema.js';
-import { TwiggyError } from './errors.js';
-import { computeDistanceEta } from './geo.js';
-import { checkDish } from './rules.js';
-import type { DishDTO, GetMenuInput, SearchRestaurantsInput } from './schemas.js';
+import { isRestaurantOpen, now } from './clock';
+import type { Database } from './db/index';
+import { dishes, restaurants, type UserRow } from './db/schema';
+import { TwiggyError } from './errors';
+import { computeDistanceEta } from './geo';
+import { checkDish } from './rules';
+import type { DishDTO, GetMenuInput, SearchRestaurantsInput } from './schemas';
 
 /**
  * Safe projection that deliberately EXCLUDES `description` so prompt injections

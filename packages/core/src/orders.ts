@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { sha256 } from './auth.js';
-import { buildCartView, getOrCreateCart } from './cart.js';
-import { getHighValueThreshold, getSimSpeed, isRestaurantOpen, now } from './clock.js';
-import type { Database } from './db/index.js';
+import { sha256 } from './auth';
+import { buildCartView, getOrCreateCart } from './cart';
+import { getHighValueThreshold, getSimSpeed, isRestaurantOpen, now } from './clock';
+import type { Database } from './db/index';
 import {
   cartItems,
   carts,
@@ -15,10 +15,10 @@ import {
   restaurants,
   users,
   type UserRow,
-} from './db/schema.js';
-import { TwiggyError } from './errors.js';
-import { checkDish } from './rules.js';
-import type { PlaceOrderInput } from './schemas.js';
+} from './db/schema';
+import { TwiggyError } from './errors';
+import { checkDish } from './rules';
+import type { PlaceOrderInput } from './schemas';
 
 const CONFIRMATION_TTL_MS = 5 * 60 * 1000;
 
