@@ -6,6 +6,7 @@
     "eval": "tsx src/eval.ts",
     "redteam": "tsx src/redteam.ts",
     "smoke": "tsx src/api-smoke.ts",
+    "test:grader": "tsx src/check-do-nothing.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
