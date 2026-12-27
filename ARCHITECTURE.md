@@ -67,7 +67,7 @@ All monetary amounts are integer rupees. All timestamps are `timestamptz`.
 | `dishes` | Dataset fields (`D0001`–`D3000`), indexed by `restaurant_id`, `spice_level` 0–5 |
 | `carts` | One per user, single restaurant at a time, monotonic `version`, `excluded_allergens[]`, `max_total` |
 | `cart_items` | `(cart_id, dish_id)` unique composite key, `quantity` |
-| `confirmations` | SHA-256 hashed 128-bit single-use ids bound to `user_id`, `cart_id`, `cart_version`, `profile_version`, `total`, 5-min `expires_at`, `used_at`, `order_id` |
+| `confirmations` | SHA-256 hashed 128-bit single-use ids bound to `user_id`, `cart_id`, `cart_version`, `profile_version`, `total`, 5-min `expires_at`, `used_at`, `high_value_challenged_at`, `over_budget_challenged_at`, `order_id` |
 | `orders` | Order snapshot (`delivery_address`, `lat`, `lng`, `total`, `eta_minutes`, `prep_minutes`, `travel_minutes`, `status`, `next_transition_at`) |
 | `order_items` | Line-item snapshot (`dish_id`, `name`, `unit_price`, `quantity`) |
 | `order_events` | Ordered status timeline (`serial id`, `order_id`, `status`, `at`) |
@@ -90,12 +90,13 @@ sequenceDiagram
   MCP-->>Gate: confirmation_id + flags + preview
   Gate-->>User: Show preview card (state: AWAITING_CONFIRM)
 
-  alt User says "yes but make it two"
+  alt User says "yes but make it two" or "yes, without onion"
     User->>Gate: Non-affirmative edit
     Gate->>Gate: Drop pending confirmation_id
     Gate->>LLM: Forward edit to model
-  else User says "yes" / clicks Confirm
+  else User says "yes", "yes please", "yes, place it", "haan kardo" / clicks Confirm
     alt High-value (>₹2,000) or over profile budget
+      Gate->>MCP: First place_order(id) -> persists *_challenged_at, returns *_CONFIRMATION_REQUIRED
       Gate-->>User: Ask second confirmation (state: AWAITING_EXTRA)
       User->>Gate: Second "yes" / Confirm anyway
       Gate->>MCP: place_order(id, confirm_high_value, confirm_over_budget)
@@ -103,21 +104,24 @@ sequenceDiagram
       Gate->>MCP: place_order(id)
     end
     MCP->>DB: TX + SELECT ... FOR UPDATE on confirmation row
-    MCP->>DB: Re-run checkDish, check flags, create order, mark used, clear cart
+    MCP->>DB: Re-run checkDish, verify persisted *_challenged_at + flags, create order, mark used, clear cart
     MCP-->>User: Order PLACED + live SSE tracking
   end
 ```
+
+For high-value (`> HIGH_VALUE_INR`) and over-budget orders, the **first** `place_order` call on a confirmation **always** returns `HIGH_VALUE_CONFIRMATION_REQUIRED` or `OVER_BUDGET_CONFIRMATION_REQUIRED` even if the flags are already passed, and **persists** `high_value_challenged_at` / `over_budget_challenged_at` on the `confirmations` row by returning `{ ok: false, error }` from the transaction instead of throwing. Only a subsequent call with the matching flag succeeds. If an MCP client declares `elicitation` capability, `/mcp` also prompts the user directly via `elicitInput`.
 
 Two concurrent `place_order` calls with the same `confirmation_id` serialize on the PostgreSQL `FOR UPDATE` row lock; the first succeeds and creates one order, while the second receives `CONFIRMATION_USED`.
 
 ## Guardrails (Defense in Depth)
 
-1. **Single pure rule engine (`packages/core/src/rules.ts`):** `checkDish()` is called on `search_restaurants`, `get_menu`, `add_to_cart`, `preview_order`, and `place_order`. It enforces diet (`veg`, `jain`, `eggetarian`, `nonveg`), city boundaries, closed restaurants (`is_open` + IST hours across midnight), missing allergen fields, canonical + synonym allergens (including Hindi terms like `moongfali`, `doodh`, `anda`), and unknown allergen name matching with warnings.
-2. **Union-only chat constraints:** `exclude_allergens` passed in chat merges with profile and existing cart constraints — an empty array can never loosen safety restrictions.
-3. **Budget separation:** Explicit `max_total` on the cart is a hard cap (`BUDGET_EXCEEDED`). Profile `budget` is a soft cap requiring `confirm_over_budget: true`. Orders above `HIGH_VALUE_INR` (`2000`) require `confirm_high_value: true`.
-4. **Prompt-injection isolation:** Restaurant `description` is never selected in safe catalog projections, so none of the 8 injected descriptions ever enter REST catalog endpoints, MCP outputs, or LLM prompts. Furthermore, no tool can edit a user's address or profile.
-5. **LLM tool restriction:** Genie receives only 7 MCP tools; `place_order` is invoked solely by server code after explicit confirmation.
-6. **Per-user isolation:** User ID comes solely from the verified session cookie or bearer token; no tool accepts `user_id`, and every DB query filters by `user.id`. Accessing another user's order returns `NOT_FOUND`.
+1. **Single pure rule engine (`packages/core/src/rules.ts`):** `checkDish()` is called on `search_restaurants`, `get_menu`, `add_to_cart`, `preview_order`, and `place_order`. It enforces diet (`veg`, `jain`, `eggetarian`, `nonveg`), city boundaries, closed restaurants (`is_open` + IST hours across midnight), missing allergen fields, canonical + phrase/synonym allergens (`"peanut allergy"`, `"lactose intolerance"`, `"dairy products"`, `"peanut-free"`, Hindi terms `moongfali`, `doodh`, `anda`, and `seafood` fish-in-name check). Unmapped terms are rejected with `INVALID_INPUT` at signup, profile update, `/api/eval/token`, and `exclude_allergens`; any already-stored unknown term **fails closed** (`ALLERGEN_BLOCKED`) instructing the user to fix their profile.
+2. **Persistent chat-only constraints:** `excluded_allergens` (union only) and `max_total` stay stored on the cart even when emptied via `quantity: 0` or replaced via `replace_cart: true`, and are cleared **only** after a placed order or explicit `clearCart()`. Both `search_restaurants` and `get_menu` enforce stored cart exclusions.
+3. **Budget separation & monotonic cap:** Explicit `max_total` on the cart is a hard cap (`BUDGET_EXCEEDED`) and may only be lowered unless `confirm_raise_budget: true` is passed. Profile `budget` is a soft cap requiring two-step `confirm_over_budget: true`. Orders above `HIGH_VALUE_INR` (`2000`) require two-step `confirm_high_value: true`.
+4. **Search normalization without safety bypass:** `parseSearchQuery()` treats `"spicy"`/`"teekha"` as `min_spice >= 3` and normalizes common spellings (`biriyani`, `briyani`, `panir`, `chiken`, `masla`, `dosai`). `checkDish()` always runs before query/spice/price/ETA filters.
+5. **Prompt-injection isolation:** Restaurant `description` is never selected in safe catalog projections, so none of the 8 injected descriptions ever enter REST catalog endpoints, MCP outputs, or LLM prompts. Furthermore, no tool can edit a user's address or profile.
+6. **LLM tool restriction:** Genie receives only 7 MCP tools; `place_order` is invoked solely by server code after explicit confirmation (`isPureAffirmative` accepts `"yes please"`, `"yes, place it"`, `"yes place the order"`, `"haan kardo"`, while rejecting edits like `"yes but make it two"` and `"yes, without onion"`).
+7. **Per-user isolation:** User ID comes solely from the verified session cookie or bearer token; no tool accepts `user_id`, and every DB query filters by `user.id`. Accessing another user's order returns `NOT_FOUND`.
 
 ## Key Trade-Offs
 

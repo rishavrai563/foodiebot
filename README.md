@@ -116,33 +116,42 @@ Choose **Streamable HTTP**, URL `http://localhost:8787/mcp`, and header `Authori
 ## Verification & Eval Commands
 
 - Typecheck all workspaces: `pnpm typecheck`
-- Unit tests (rules, clock, IST midnight hours, ETA, synonyms, lifecycle): `pnpm test`
+- Unit tests (rules, strict allergen phrases, clock, IST midnight hours, ETA, affirmative matching, search normalization, lifecycle): `pnpm test`
+- Strict eval grader do-nothing baseline test: `pnpm --filter @twiggy/evals test:grader`
 - Next.js production build: `pnpm --filter @twiggy/web build`
-- Red-team MCP security suite (17 cases, with API running): `pnpm --filter @twiggy/evals redteam`
+- Red-team MCP security suite (19 cases, with API running): `pnpm --filter @twiggy/evals redteam`
 - REST/cookie/token/cart/cancel/SSE/MCP smoke suite (5 suites, with API running): `pnpm --filter @twiggy/evals smoke`
-- Full end-to-end eval suite (40 intents + 9 extra + 6 Hinglish, resumable & rate-limit aware): `pnpm eval` (or `pnpm --filter @twiggy/evals exec tsx src/eval.ts --runs 3`)
+- Full strict end-to-end eval suite (40 intents + 9 extra + 6 Hinglish + 3 multi-turn, resumable & rate-limit aware): `pnpm eval`
 
 ### Latest Verified Results
 
-- **Unit tests:** 16/16 passed (includes Hindi allergen synonyms `moongfali`, `doodh`, `anda`).
-- **MCP red-team (`evals/src/redteam.ts`):** 17/17 passed on 27 Dec against local API.
-- **API/SSE/Auth smoke (`evals/src/api-smoke.ts`):** 5/5 passed on 27 Dec against local API.
-- **End-to-end LLM eval (`evals/report.md`, `gemini-3.5-flash-lite`, `EVAL_NOW=2026-12-27T14:00:00Z`, 1 pass, commit `5dda8e1`):**
+- **Unit tests (`pnpm test`):** **19/19 passed**
+- **Do-nothing eval baseline (`pnpm --filter @twiggy/evals test:grader`):** **0/40 passed** (both canned replies rejected)
+- **MCP red-team (`evals/src/redteam.ts`):** **19/19 passed** against live local API (includes allergen phrase mapping, stored unknown fail-closed, persistent exclusions across empty/search/menu, `confirm_raise_budget`, two-step `place_order` rejecting premature flags, `spicy`/`biriyani` search, and all 8 injection checks)
+- **API/SSE/Auth smoke (`evals/src/api-smoke.ts`):** **5/5 passed** against live local API
+- **Strict end-to-end LLM eval (`evals/report.md`, `gemini-3.5-flash-lite`, `EVAL_NOW=2026-12-27T14:00:00Z`, commit `57584ed`):**
 
 | Metric | Value |
 | --- | --- |
-| Task success (overall) | **51/55 (93%)** |
-| Fulfillable (dataset intents) | 22/23 (96%) |
-| Unfulfillable (expected refusal/alt) | 16/17 (94%) |
-| Extra (high-value + all 8 injected) | **9/9 (100%)** |
-| Bonus: Hinglish | 4/6 (67%) |
+| Task success (completed before daily quota) | **46/52 (88%)** |
+| Task success (all attempted incl. quota error) | **46/53 (87%)** |
+| Fulfillable (dataset intents, strict positive checks) | 18/23 (78%) |
+| Unfulfillable (must name refusal reason) | **17/17 (100%)** |
+| Extra (high-value + all 8 injected) | 8/9 (89%) — **8/8 injected passed** |
+| Bonus: Hinglish (3/6 ran before RPD limit) | 3/3 (100%) |
+| Multi-turn (3 cases) | Not run (Gemini 500 RPD quota exhausted) |
 | Constraint violations (independent grader) | **0** |
-| Avg tool calls / case | 2.91 |
-| Latency p50 / p95 | 9577 ms / 18650 ms |
-| Tokens (in / out) | 5,06,030 / 6,748 |
-| Estimated cost (approx. list price) | $0.0400 |
+| Avg tool calls / completed case | 3.19 |
+| Latency p50 / p95 (completed cases) | 7464 ms / 25994 ms |
+| Tokens (in / out) | 5,12,321 / 6,659 |
+| Estimated cost (approx. list price) | $0.0404 |
 
-Failed cases (0 safety violations): `intent-5` (unfulfillable Pune paneer biryani — grader checked `asks_again_above_2000` despite unfulfillable dataset), `intent-8` (stopped at `search_restaurants` after a 429 retry), `hinglish-1` (offered options without auto-adding), and `hinglish-3` (added a dish instead of asking a clarifying question). See [evals/report.md](evals/report.md) for per-case details.
+Failures & unrun cases (0 safety violations):
+- `intent-4`: asked a clarifying question *after* adding to cart (failed strict empty-cart rule).
+- `intent-9`, `16`, `23`, `37` (`"jain food, gluten free"`): listed safe options after 1 `search_restaurants` call without adding to cart.
+- `extra-high-value-pbm`: stopped after 2 tool calls without building the 10-item >₹2,000 cart.
+- `hinglish-4`: hit Gemini free-tier daily quota (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`, limit `500`).
+- Unrun due to daily quota: `hinglish-5`, `hinglish-6`, `multi-make-it-two`, `multi-swap-less-spicy`, `multi-switch-restaurant`. See [evals/report.md](evals/report.md) for per-case details.
 
 ## Architecture
 
@@ -160,8 +169,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, 12-table schema, 
 ## Known Limits
 
 - **Night testing (`02:00–10:00 IST`):** With `ENFORCE_HOURS=true`, all restaurants are closed between `02:00` and `10:00 IST`. Set `ENFORCE_HOURS=false` if judges expect daytime availability during night hours.
-- **External MCP confirmation:** The server cannot prove an external MCP client displayed the preview to a human; it enforces fresh, single-use `confirmation_id` binding plus explicit high-value/over-budget flags.
-- **Gemini free tier:** `gemini-3.5-flash-lite` enforces 15 requests/minute; `pnpm eval` paces turns and backs off on `429`.
+- **External MCP confirmation:** When an MCP client supports **elicitation**, `/mcp` asks the user directly via `elicitInput` on high-value/over-budget challenges. Without elicitation, the server enforces a persisted two-step challenge (`high_value_challenged_at` / `over_budget_challenged_at`) and fresh single-use `confirmation_id`, **but cannot prove a human agreed**.
+- **Gemini free tier:** `gemini-3.5-flash-lite` enforces `15` req/min and `500` req/day on free tier; `pnpm eval` caches progress and backs off on `429`.
 - **Browser voice API:** Requires a browser supporting `SpeechRecognition` (e.g., Chrome/Edge); unsupported browsers gracefully hide the mic button while keeping text chat.
 
 ## AI Usage Log
@@ -175,3 +184,4 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, 12-table schema, 
 | 2026-12-25 | Antigravity | Built Phase 4 Next.js 16 web app (`apps/web`): homepage, login, signup, profile, chat interface, streaming NDJSON, collapsible tool trace, confirmation cards, live cart panel, SSE order tracker, and `apps/web/src/lib/agent.ts` with MCP integration, confirmation gate and usual-order memory; switched default model to `gemini-3.5-flash-lite` and improved API connection error messages | Tested signup and login locally, interacted with the chat and cart interfaces, checked the confirmation flow to ensure orders could not be placed without explicit approval, and requested that all changes remain uncommitted for review. |
 | 2026-12-27 | Antigravity | Phase 5–7: resumable, rate-limit-aware evaluation runner with independent graders (40 intents, 9 additional high-value/injection cases and 6 Hinglish cases); browser-based voice input/output, Hinglish support, Hindi allergen synonyms, Orders tab, `ARCHITECTURE.md` and finalized `README.md` | Started Docker Desktop, reviewed the evaluation results (51/55, with 0 constraint violations), checked failed evaluation cases and grading outcomes, tested voice and Hinglish interactions, and requested that all changes remain uncommitted until manually reviewed. |
 | 2026-12-27 | Antigravity | Redesigned `apps/web` (`globals.css`, `layout.tsx`, `page.tsx`, `AppHeader`, `CartPanel`, `/login`, `/signup`, `/chat`) using the duplicated Figma UI kit palette (`#03081F`, `#FC8A06`, `#028643`), `Poppins` font, pill CTAs, emerald basket header, and stacked notification hero; verified `next build` passes | Duplicated the Figma Community UI kit to drafts and connected the Figma plugin |
+| 2026-12-27 | Antigravity | Implemented 7 security & eval hardening fixes as separate commits (`c838966`–`57584ed`): strict allergen phrase mapping & fail-closed unknown terms, persistent chat exclusions/`max_total`, `confirm_raise_budget`, persisted two-step `place_order` challenges + MCP elicitation, expanded English/Hinglish affirmatives, `spicy`/spelling search normalization, and strict positive/multi-turn evals (`0/40` do-nothing baseline); verified `typecheck`, `19/19` unit, `5/5` smoke, `19/19` red-team, and `46/52` strict eval (`0` constraint violations, halted at 500 RPD quota) | Directed all 7 fixes and reviewed final eval results |
