@@ -50,17 +50,21 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-7 shadow-sm">
-        <div className="flex items-center gap-2 font-bold text-xl mb-1">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand)] text-white">
-            <Sparkles className="h-4 w-4" />
-          </span>
-          <span>Log in to Twiggy Genie</span>
+    <main className="min-h-screen flex items-center justify-center px-4 py-10 bg-[var(--bg)]">
+      <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-sm">
+        <div className="bg-[var(--navy)] text-white px-7 py-6">
+          <Link href="/" className="inline-flex items-center gap-1 font-extrabold text-xl tracking-tight mb-2">
+            <span>Twiggy</span>
+            <span className="inline-block rounded bg-[var(--brand)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white -rotate-6 -translate-y-0.5">
+              .ai
+            </span>
+          </Link>
+          <h1 className="text-xl font-bold">Welcome back</h1>
+          <p className="text-xs text-white/75 mt-1">
+            Your diet rules and allergen guardrails stay active on every order.
+          </p>
         </div>
-        <p className="text-sm text-[var(--ink-muted)] mb-6">
-          Welcome back. Your diet rules and allergen guardrails stay active on every order.
-        </p>
+        <div className="p-7">
 
         {error && (
           <div className="mb-4 rounded-xl bg-[var(--danger-soft)] border border-red-200 px-3.5 py-2.5 text-sm text-[var(--danger)]">
@@ -96,7 +100,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-[var(--brand)] hover:bg-[var(--brand-hover)] disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition cursor-pointer"
+            className="w-full rounded-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] disabled:opacity-60 text-white font-bold py-3 text-sm transition cursor-pointer shadow-xs"
           >
             {loading ? 'Logging in…' : 'Log in'}
           </button>
@@ -130,6 +134,7 @@ export default function LoginPage() {
             Create an account
           </Link>
         </p>
+        </div>
       </div>
     </main>
   );

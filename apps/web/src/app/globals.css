@@ -1,20 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f8f5f0;
+  --bg: #fbfbfb;
   --surface: #ffffff;
-  --surface-muted: #f2ece3;
-  --ink: #1b1917;
-  --ink-muted: #6b6258;
-  --border: #e5ddd1;
-  --brand: #e8531b;
-  --brand-hover: #cc4412;
-  --brand-soft: #fff0e9;
-  --safe: #15803d;
-  --safe-soft: #ecfdf3;
+  --surface-muted: #f4f4f6;
+  --surface-card: #f8f8f8;
+  --ink: #03081f;
+  --ink-muted: #5b6070;
+  --border: #e6e7ec;
+  --brand: #fc8a06;
+  --brand-hover: #e57a00;
+  --brand-soft: #fff3e3;
+  --navy: #03081f;
+  --navy-hover: #10183a;
+  --safe: #028643;
+  --safe-hover: #026e37;
+  --safe-soft: #e8f6ee;
   --warn: #b45309;
   --warn-soft: #fffbeb;
-  --danger: #b91c1c;
+  --danger: #dc2626;
   --danger-soft: #fef2f2;
 }
 
@@ -27,7 +31,7 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-poppins), "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -40,9 +44,9 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d5cbc0;
+  background: #d4d6de;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #b8aba0;
+  background: #adb1bf;
 }

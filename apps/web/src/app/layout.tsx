@@ -1,14 +1,22 @@
 import type { Metadata } from 'next';
+import { Poppins } from 'next/font/google';
 import './globals.css';
 
+const poppins = Poppins({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-poppins',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'Twiggy Genie — Safe AI Food Ordering',
-  description: 'Order food naturally with safety guardrails powered by Twiggy MCP.',
+  title: 'Twiggy Genie — Order Food, Safely',
+  description: 'Order food naturally with server-enforced safety guardrails powered by Twiggy MCP.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={poppins.variable}>
       <body className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">{children}</body>
     </html>
   );

@@ -404,13 +404,15 @@ export default function ChatPage() {
 
       <div className="flex-1 min-h-0 max-w-7xl w-full mx-auto px-3 sm:px-4 py-3 grid lg:grid-cols-[1fr_340px] gap-4">
         {/* Chat Column */}
-        <section className="flex flex-col min-h-0 bg-[var(--surface)] border border-[var(--border)] rounded-3xl shadow-sm overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+        <section className="flex flex-col min-h-0 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-sm overflow-hidden">
+          <div className="px-4 py-3 bg-[var(--navy)] text-white flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
-              <Sparkles className="h-4 w-4 text-[var(--brand)]" />
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--brand)] text-white">
+                <Sparkles className="h-3.5 w-3.5" />
+              </span>
               <span>Genie Assistant</span>
               {me && (
-                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--safe-soft)] text-[var(--safe)]">
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--safe)] text-white">
                   <ShieldCheck className="h-3 w-3" />
                   Guardrails active
                 </span>
@@ -428,10 +430,10 @@ export default function ChatPage() {
                     }
                   }}
                   title={voiceOut ? 'Mute Genie voice' : 'Read replies aloud'}
-                  className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-lg transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-full transition cursor-pointer ${
                     voiceOut
-                      ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
-                      : 'text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]'
+                      ? 'bg-[var(--brand)] text-white'
+                      : 'text-white/80 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   {voiceOut ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
@@ -441,7 +443,7 @@ export default function ChatPage() {
               <button
                 type="button"
                 onClick={startNewChat}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] px-2.5 py-1 rounded-lg hover:bg-[var(--surface-muted)] transition cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-white/85 hover:text-white px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 transition cursor-pointer"
               >
                 <PlusCircle className="h-3.5 w-3.5" />
                 New chat
@@ -449,10 +451,10 @@ export default function ChatPage() {
               <button
                 type="button"
                 onClick={() => setMobileCartOpen(true)}
-                className="lg:hidden inline-flex items-center gap-1 text-xs font-semibold bg-[var(--brand-soft)] text-[var(--brand)] px-2.5 py-1 rounded-lg cursor-pointer"
+                className="lg:hidden inline-flex items-center gap-1 text-xs font-bold bg-[var(--safe)] text-white px-3 py-1.5 rounded-full cursor-pointer"
               >
                 <ShoppingBag className="h-3.5 w-3.5" />
-                Cart{cartItemCount > 0 ? ` (${cartItemCount})` : ''}
+                Basket{cartItemCount > 0 ? ` (${cartItemCount})` : ''}
               </button>
             </div>
           </div>
@@ -585,14 +587,14 @@ export default function ChatPage() {
                   <button
                     type="button"
                     onClick={() => sendTurn('Confirm order', 'confirm')}
-                    className="flex-1 rounded-xl bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white font-semibold py-2 text-sm transition cursor-pointer"
+                    className="flex-1 rounded-full bg-[var(--safe)] hover:bg-[var(--safe-hover)] text-white font-bold py-2.5 text-sm transition cursor-pointer"
                   >
                     {pending.stage === 'AWAITING_EXTRA' ? 'Yes, place anyway' : 'Confirm & Place'}
                   </button>
                   <button
                     type="button"
                     onClick={() => sendTurn('Cancel', 'cancel')}
-                    className="rounded-xl border border-[var(--border)] bg-white hover:bg-[var(--surface-muted)] px-4 py-2 text-sm font-medium transition cursor-pointer"
+                    className="rounded-full border border-[var(--border)] bg-white hover:bg-[var(--surface-muted)] px-5 py-2.5 text-sm font-medium transition cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -655,12 +657,12 @@ export default function ChatPage() {
                     ? 'Reply "yes"/"haan" to confirm, or ask to edit'
                     : 'Ask Genie in English or Hinglish…'
               }
-              className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
+              className="flex-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
             />
             <button
               type="submit"
               disabled={streaming || !input.trim()}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--brand)] hover:bg-[var(--brand-hover)] disabled:opacity-50 text-white transition cursor-pointer shrink-0"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] disabled:opacity-50 text-white transition cursor-pointer shrink-0 shadow-xs"
               aria-label="Send message"
             >
               <Send className="h-4 w-4" />
