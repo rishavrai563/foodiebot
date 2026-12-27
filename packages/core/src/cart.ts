@@ -413,8 +413,10 @@ export async function addToCart(
       .update(carts)
       .set({
         restaurantId: isNowEmpty ? null : effectiveRestaurantId,
-        excludedAllergens: isNowEmpty ? [] : nextExcludedAllergens,
-        maxTotal: isNowEmpty ? null : nextMaxTotal,
+        // Keep chat-only excludedAllergens and maxTotal when cart is emptied or replaced.
+        // Clear them ONLY after a placed order or explicit clearCart().
+        excludedAllergens: nextExcludedAllergens,
+        maxTotal: nextMaxTotal,
         version: sql`${carts.version} + 1`,
         updatedAt: at,
       })

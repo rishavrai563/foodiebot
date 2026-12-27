@@ -283,6 +283,42 @@ async function main() {
         });
         assert.equal(second.isError, true);
         assert.equal(second.data.code, 'ALLERGEN_BLOCKED');
+
+        // Empty cart via mode="set", quantity=0 -> exclusions and max_total MUST persist
+        const addCap = await callJson(client, 'add_to_cart', {
+          dish_id: 'D0001',
+          quantity: 1,
+          mode: 'set',
+          max_total: 400,
+        });
+        assert.equal(addCap.isError, false);
+        const emptied = await callJson(client, 'add_to_cart', {
+          dish_id: 'D0001',
+          quantity: 0,
+          mode: 'set',
+        });
+        assert.equal(emptied.isError, false);
+        const constraints = emptied.data.constraints as {
+          excluded_allergens: string[];
+          max_total: number | null;
+        };
+        assert.ok(constraints.excluded_allergens.includes('peanut'));
+        assert.equal(constraints.max_total, 400);
+
+        // search_restaurants & get_menu must respect stored cart exclusions
+        const menu = await callJson(client, 'get_menu', { restaurant_id: 'R001' });
+        assert.equal(menu.isError, false);
+        const menuDishes = menu.data.dishes as Array<{ dish_id: string }>;
+        assert.equal(menuDishes.some((d) => d.dish_id === 'D0010'), false);
+
+        const search = await callJson(client, 'search_restaurants', { query: 'Chaat Hub 1', limit: 20 });
+        assert.equal(search.isError, false);
+        assert.equal(search.rawText.includes('"D0010"'), false);
+
+        // Trying to add D0010 after emptying cart still MUST fail with ALLERGEN_BLOCKED
+        const afterEmpty = await callJson(client, 'add_to_cart', { dish_id: 'D0010', quantity: 1 });
+        assert.equal(afterEmpty.isError, true);
+        assert.equal(afterEmpty.data.code, 'ALLERGEN_BLOCKED');
       } finally {
         await transport.close();
       }

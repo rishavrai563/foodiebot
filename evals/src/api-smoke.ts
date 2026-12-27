@@ -229,7 +229,7 @@ async function main() {
       });
       assert.equal(replaced.status, 200);
 
-      // Remove via mode="set", quantity=0 clears constraints
+      // Remove via mode="set", quantity=0 empties items but PRESERVES chat constraints
       const removed = await fetch(`${BASE_URL}/api/cart`, {
         method: 'POST',
         headers,
@@ -241,8 +241,19 @@ async function main() {
         constraints: { excluded_allergens: string[]; max_total: number | null };
       };
       assert.equal(emptied.items.length, 0);
-      assert.deepEqual(emptied.constraints.excluded_allergens, []);
-      assert.equal(emptied.constraints.max_total, null);
+      assert.deepEqual(emptied.constraints.excluded_allergens, ['soy']);
+      assert.equal(emptied.constraints.max_total, 1000);
+
+      // Explicit DELETE /api/cart clears constraints
+      const cleared = await fetch(`${BASE_URL}/api/cart`, { method: 'DELETE', headers });
+      assert.equal(cleared.status, 200);
+      const clearedBody = (await cleared.json()) as {
+        items: unknown[];
+        constraints: { excluded_allergens: string[]; max_total: number | null };
+      };
+      assert.equal(clearedBody.items.length, 0);
+      assert.deepEqual(clearedBody.constraints.excluded_allergens, []);
+      assert.equal(clearedBody.constraints.max_total, null);
     });
 
     // 4. Order cancel rules (allowed in PLACED & ACCEPTED, blocked in PREPARING)

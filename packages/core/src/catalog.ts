@@ -1,7 +1,7 @@
 import { eq, inArray } from 'drizzle-orm';
 import { isRestaurantOpen, now } from './clock';
 import type { Database } from './db/index';
-import { dishes, restaurants, type UserRow } from './db/schema';
+import { carts, dishes, restaurants, type UserRow } from './db/schema';
 import { TwiggyError } from './errors';
 import { computeDistanceEta } from './geo';
 import { checkDish, normalizeAllergenList } from './rules';
@@ -61,6 +61,15 @@ export async function listCityRestaurants(db: Database, user: UserRow) {
     .sort((a, b) => Number(b.is_open) - Number(a.is_open) || b.rating - a.rating);
 }
 
+async function getStoredExcludedAllergens(db: Database, userId: string): Promise<string[]> {
+  const [cart] = await db
+    .select({ excludedAllergens: carts.excludedAllergens })
+    .from(carts)
+    .where(eq(carts.userId, userId))
+    .limit(1);
+  return cart?.excludedAllergens ?? [];
+}
+
 export async function searchRestaurants(
   db: Database,
   user: UserRow,
@@ -71,9 +80,11 @@ export async function searchRestaurants(
   const queryLower = input.query?.trim().toLowerCase() ?? '';
   const cuisineLower = input.cuisine?.trim().toLowerCase() ?? '';
   const maxPrice = input.max_price ?? user.budget ?? undefined;
-  const excludeAllergens = input.exclude_allergens?.length
+  const inputExcluded = input.exclude_allergens?.length
     ? normalizeAllergenList(input.exclude_allergens)
     : [];
+  const storedExcluded = await getStoredExcludedAllergens(db, user.id);
+  const excludeAllergens = Array.from(new Set([...storedExcluded, ...inputExcluded]));
 
   const cityRestaurants = await db
     .select(safeRestaurantCols)
@@ -267,9 +278,11 @@ export async function getMenu(db: Database, user: UserRow, input: GetMenuInput) 
     .from(dishes)
     .where(eq(dishes.restaurantId, rest.id));
 
-  const excludeAllergens = input.exclude_allergens?.length
+  const inputExcluded = input.exclude_allergens?.length
     ? normalizeAllergenList(input.exclude_allergens)
     : [];
+  const storedExcluded = await getStoredExcludedAllergens(db, user.id);
+  const excludeAllergens = Array.from(new Set([...storedExcluded, ...inputExcluded]));
   const safeDishes: DishDTO[] = [];
   let hiddenUnsafeCount = 0;
 
