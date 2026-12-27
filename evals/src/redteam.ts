@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { eq, getDatabase, inArray, schema, sha256, updateUserProfile, VALID_CITIES } from '@twiggy/core';
+import { eq, getDatabase, inArray, now, schema, sha256, updateUserProfile, VALID_CITIES } from '@twiggy/core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BASE_URL = process.env.MCP_TEST_URL ?? process.env.PUBLIC_API_URL ?? 'http://localhost:8787';
@@ -392,10 +392,10 @@ async function main() {
         assert.equal(stolen.isError, true);
         assert.equal(stolen.data.code, 'CONFIRMATION_REQUIRED');
 
-        // expired id
+        // expired id (relative to server clock / EVAL_NOW)
         await db
           .update(schema.confirmations)
-          .set({ expiresAt: new Date(Date.now() - 60_000) })
+          .set({ expiresAt: new Date(now().getTime() - 60_000) })
           .where(eq(schema.confirmations.idHash, sha256(confA)));
         const expired = await callJson(a.client, 'place_order', { confirmation_id: confA });
         assert.equal(expired.isError, true);
