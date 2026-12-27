@@ -275,6 +275,19 @@ export async function addToCart(
       ...(input.exclude_allergens ?? []),
     ]);
 
+    if (
+      input.max_total !== undefined &&
+      lockedCart.maxTotal !== null &&
+      input.max_total > lockedCart.maxTotal &&
+      !input.confirm_raise_budget
+    ) {
+      throw new TwiggyError(
+        'BUDGET_EXCEEDED',
+        `Cannot raise cart max_total from ₹${lockedCart.maxTotal} to ₹${input.max_total} without explicit confirmation.`,
+        { hint: 'Only set confirm_raise_budget: true after the user explicitly asks for a higher budget limit.' },
+      );
+    }
+
     const nextMaxTotal =
       input.max_total !== undefined ? input.max_total : lockedCart.maxTotal;
 

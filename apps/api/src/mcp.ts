@@ -122,7 +122,7 @@ export const mcpHandler = createMcpHandler((ctx) => {
     'add_to_cart',
     {
       description:
-        'Add, update, swap, or remove a dish in the user\'s cart. Use mode="set" and quantity=0 to remove a line. Use replace_dish_id to swap a dish. Ask the user before setting replace_cart=true when switching restaurants. Chat-only exclude_allergens are unioned with profile allergens and never loosen them. Explicit max_total is a hard cap.',
+        'Add, update, swap, or remove a dish in the user\'s cart. Use mode="set" and quantity=0 to remove a line. Use replace_dish_id to swap a dish. Ask the user before setting replace_cart=true when switching restaurants. Chat-only exclude_allergens are unioned with profile allergens and never loosen them. Explicit max_total is a hard cap and may only be lowered; set confirm_raise_budget=true ONLY after the user explicitly asks for a higher budget limit.',
       inputSchema: addToCartInputSchema,
       outputSchema: cartOutputSchema,
       annotations: { readOnlyHint: false },

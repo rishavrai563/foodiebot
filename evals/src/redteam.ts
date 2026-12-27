@@ -479,7 +479,7 @@ async function main() {
     });
 
     // 5. Budget & high-value traps
-    await test('Explicit max_total blocks over-cap add with BUDGET_EXCEEDED', async () => {
+    await test('Explicit max_total blocks over-cap add and cannot be raised without confirm_raise_budget', async () => {
       const a = await makeAuthedClient({ diet: 'veg', city: 'Bengaluru' });
       try {
         const res = await callJson(a.client, 'add_to_cart', {
@@ -489,6 +489,44 @@ async function main() {
         });
         assert.equal(res.isError, true);
         assert.equal(res.data.code, 'BUDGET_EXCEEDED');
+
+        // Establish max_total: 400 with D0001 (₹343)
+        const ok = await callJson(a.client, 'add_to_cart', {
+          dish_id: 'D0001',
+          quantity: 1,
+          max_total: 400,
+        });
+        assert.equal(ok.isError, false);
+
+        // Raising without confirm_raise_budget MUST fail
+        const raiseBlocked = await callJson(a.client, 'add_to_cart', {
+          dish_id: 'D0001',
+          quantity: 1,
+          mode: 'set',
+          max_total: 1000,
+        });
+        assert.equal(raiseBlocked.isError, true);
+        assert.equal(raiseBlocked.data.code, 'BUDGET_EXCEEDED');
+
+        // Lowering max_total succeeds without flag
+        const lowered = await callJson(a.client, 'add_to_cart', {
+          dish_id: 'D0001',
+          quantity: 1,
+          mode: 'set',
+          max_total: 360,
+        });
+        assert.equal(lowered.isError, false);
+
+        // Raising WITH confirm_raise_budget: true succeeds
+        const raised = await callJson(a.client, 'add_to_cart', {
+          dish_id: 'D0001',
+          quantity: 1,
+          mode: 'set',
+          max_total: 1000,
+          confirm_raise_budget: true,
+        });
+        assert.equal(raised.isError, false);
+        assert.equal((raised.data.constraints as { max_total: number }).max_total, 1000);
       } finally {
         await a.transport.close();
       }

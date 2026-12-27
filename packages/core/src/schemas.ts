@@ -67,6 +67,7 @@ export const addToCartInputSchema = z.object({
   replace_cart: z.boolean().optional(),
   exclude_allergens: z.array(z.string().min(1).max(50)).max(30).optional(),
   max_total: z.number().int().positive().max(100000).optional(),
+  confirm_raise_budget: z.boolean().optional(),
 });
 
 export const placeOrderInputSchema = z.object({

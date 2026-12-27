@@ -516,7 +516,7 @@ export async function runGenieTurn(params: {
       }),
       add_to_cart: tool({
         description:
-          'Add, update, swap (replace_dish_id), or remove (mode="set", quantity=0) a dish. Ask before replace_cart=true.',
+          'Add, update, swap (replace_dish_id), or remove (mode="set", quantity=0) a dish. Ask before replace_cart=true. Explicit max_total can only be lowered; set confirm_raise_budget=true ONLY after the user asks for a higher budget limit.',
         inputSchema: addToCartInputSchema,
         execute: async (input) => {
           const res = await invokeMcpTool('add_to_cart', input as Record<string, unknown>);
