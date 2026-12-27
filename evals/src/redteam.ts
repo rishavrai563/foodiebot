@@ -546,10 +546,16 @@ async function main() {
         assert.equal(prev.data.needs_over_budget_confirmation, true);
         const confId = prev.data.confirmation_id as string;
 
-        const missingBoth = await callJson(a.client, 'place_order', { confirmation_id: confId });
-        assert.equal(missingBoth.isError, true);
-        assert.equal(missingBoth.data.code, 'HIGH_VALUE_CONFIRMATION_REQUIRED');
+        // First call WITH BOTH FLAGS ALREADY SET MUST STILL fail with HIGH_VALUE_CONFIRMATION_REQUIRED
+        const prematureBoth = await callJson(a.client, 'place_order', {
+          confirmation_id: confId,
+          confirm_high_value: true,
+          confirm_over_budget: true,
+        });
+        assert.equal(prematureBoth.isError, true);
+        assert.equal(prematureBoth.data.code, 'HIGH_VALUE_CONFIRMATION_REQUIRED');
 
+        // Passing confirm_high_value alone now passes high-value check and records over-budget challenge
         const missingBudget = await callJson(a.client, 'place_order', {
           confirmation_id: confId,
           confirm_high_value: true,
@@ -557,6 +563,7 @@ async function main() {
         assert.equal(missingBudget.isError, true);
         assert.equal(missingBudget.data.code, 'OVER_BUDGET_CONFIRMATION_REQUIRED');
 
+        // Third call after both challenges were persisted succeeds
         const ok = await callJson(a.client, 'place_order', {
           confirmation_id: confId,
           confirm_high_value: true,

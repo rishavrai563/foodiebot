@@ -370,12 +370,18 @@ export async function runGenieTurn(params: {
         pending.needs_high_value_confirmation || pending.needs_over_budget_confirmation;
 
       if (pending.stage === 'AWAITING_CONFIRM' && needsExtra) {
+        // Trigger the server-side challenge so high_value/over_budget_challenged_at is recorded
+        // on the confirmation row BEFORE asking the user for the second confirmation.
+        await invokeMcpTool('place_order', {
+          confirmation_id: pending.confirmation_id,
+        });
         pending = { ...pending, stage: 'AWAITING_EXTRA' };
         const reply = buildExtraConfirmText(pending, user);
         messages.push({
           id: crypto.randomUUID(),
           role: 'assistant',
           content: reply,
+          tools: toolTraces,
           at: new Date().toISOString(),
         });
         await saveChatSession(session.id, user.id, messages, pending);
@@ -396,12 +402,24 @@ export async function runGenieTurn(params: {
         };
       }
 
-      // Server calls place_order directly over MCP — the model never has this tool
-      const placed = await invokeMcpTool('place_order', {
+      // Server calls place_order directly over MCP — the model never has this tool.
+      // When both high-value and over-budget apply, the server challenges over-budget after high-value.
+      let placed = await invokeMcpTool('place_order', {
         confirmation_id: pending.confirmation_id,
         ...(pending.needs_high_value_confirmation ? { confirm_high_value: true } : {}),
         ...(pending.needs_over_budget_confirmation ? { confirm_over_budget: true } : {}),
       });
+      if (
+        placed.isError &&
+        (placed.data as { code?: string })?.code === 'OVER_BUDGET_CONFIRMATION_REQUIRED' &&
+        pending.needs_over_budget_confirmation
+      ) {
+        placed = await invokeMcpTool('place_order', {
+          confirmation_id: pending.confirmation_id,
+          ...(pending.needs_high_value_confirmation ? { confirm_high_value: true } : {}),
+          confirm_over_budget: true,
+        });
+      }
 
       pending = null;
       emit({ type: 'pending', pending: null });

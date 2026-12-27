@@ -184,7 +184,7 @@ export const mcpHandler = createMcpHandler((ctx) => {
     'place_order',
     {
       description:
-        'Place the order using a valid, unexpired confirmation_id from preview_order. ONLY call this after showing the preview to the user and receiving an explicit yes. For high-value orders (above ₹2,000) or orders above the user\'s default budget, ask separately and set confirm_high_value or confirm_over_budget to true ONLY after explicit confirmation.',
+        'Place the order using a valid, unexpired confirmation_id from preview_order. ONLY call this after showing the preview to the user and receiving an explicit yes. For high-value orders (above ₹2,000) or orders above the user\'s default budget, the FIRST call ALWAYS returns HIGH_VALUE_CONFIRMATION_REQUIRED or OVER_BUDGET_CONFIRMATION_REQUIRED even if flags are set; ask the user separately and call again with the matching flag only after explicit confirmation.',
       inputSchema: placeOrderInputSchema,
       outputSchema: placeOrderOutputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true },
@@ -192,8 +192,48 @@ export const mcpHandler = createMcpHandler((ctx) => {
     async (input) => {
       try {
         const { db, user } = await loadAuthedUser(userId);
-        const out = await placeOrder(db, user, input);
-        return toolOk(out);
+        const supportsElicitation = Boolean(server.server.getClientCapabilities()?.elicitation);
+        let effectiveInput = { ...input };
+
+        for (let step = 0; step < 3; step++) {
+          try {
+            const out = await placeOrder(db, user, effectiveInput);
+            return toolOk(out);
+          } catch (err) {
+            if (
+              supportsElicitation &&
+              isTwiggyError(err) &&
+              (err.code === 'HIGH_VALUE_CONFIRMATION_REQUIRED' ||
+                err.code === 'OVER_BUDGET_CONFIRMATION_REQUIRED')
+            ) {
+              const elicited = await server.server.elicitInput({
+                mode: 'form',
+                message: err.message,
+                requestedSchema: {
+                  type: 'object',
+                  properties: {
+                    confirm: {
+                      type: 'boolean',
+                      title: 'Confirm placing this order',
+                      default: false,
+                    },
+                  },
+                  required: ['confirm'],
+                },
+              });
+              if (elicited.action === 'accept' && elicited.content?.confirm === true) {
+                if (err.code === 'HIGH_VALUE_CONFIRMATION_REQUIRED') {
+                  effectiveInput = { ...effectiveInput, confirm_high_value: true };
+                } else {
+                  effectiveInput = { ...effectiveInput, confirm_over_budget: true };
+                }
+                continue;
+              }
+            }
+            return toolError(err);
+          }
+        }
+        return toolError(new TwiggyError('CONFIRMATION_REQUIRED', 'Confirmation was not completed.'));
       } catch (err) {
         return toolError(err);
       }

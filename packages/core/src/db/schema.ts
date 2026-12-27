@@ -179,6 +179,8 @@ export const confirmations = pgTable(
     total: integer('total').notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     usedAt: timestamp('used_at', { withTimezone: true }),
+    highValueChallengedAt: timestamp('high_value_challenged_at', { withTimezone: true }),
+    overBudgetChallengedAt: timestamp('over_budget_challenged_at', { withTimezone: true }),
     orderId: text('order_id').references(() => orders.id),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
