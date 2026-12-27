@@ -70,6 +70,90 @@ async function getStoredExcludedAllergens(db: Database, userId: string): Promise
   return cart?.excludedAllergens ?? [];
 }
 
+const SPELLING_ALIASES: Record<string, string> = {
+  biriyani: 'biryani',
+  briyani: 'biryani',
+  birani: 'biryani',
+  beryani: 'biryani',
+  biryaani: 'biryani',
+  panir: 'paneer',
+  panner: 'paneer',
+  paner: 'paneer',
+  chiken: 'chicken',
+  chickn: 'chicken',
+  chkn: 'chicken',
+  masla: 'masala',
+  massala: 'masala',
+  dosai: 'dosa',
+  dossai: 'dosa',
+  idly: 'idli',
+  manchoorian: 'manchurian',
+  manchurin: 'manchurian',
+  parotta: 'paratha',
+  parotha: 'paratha',
+  prawns: 'prawn',
+  jhinga: 'prawn',
+};
+
+const SPICY_TERMS = new Set(['spicy', 'teekha', 'tikha', 'mirchi', 'hot']);
+const MILD_TERMS = new Set(['mild']);
+
+export function normalizeSearchText(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      const cleaned = word.replace(/[^a-z0-9]/g, '');
+      return SPELLING_ALIASES[cleaned] ?? word;
+    })
+    .join(' ');
+}
+
+export function parseSearchQuery(rawQuery?: string): {
+  text: string;
+  derivedMinSpice: number | undefined;
+  derivedMaxSpice: number | undefined;
+} {
+  if (!rawQuery?.trim()) {
+    return { text: '', derivedMinSpice: undefined, derivedMaxSpice: undefined };
+  }
+  let text = rawQuery.trim().toLowerCase();
+  let derivedMinSpice: number | undefined;
+  let derivedMaxSpice: number | undefined;
+
+  if (/\b(?:less spicy|non[- ]?spicy|not spicy|kam teekha|kam tikha)\b/i.test(text)) {
+    derivedMaxSpice = 2;
+    text = text.replace(/\b(?:less spicy|non[- ]?spicy|not spicy|kam teekha|kam tikha)\b/gi, ' ');
+  }
+
+  const tokens = text
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const kept: string[] = [];
+
+  for (const token of tokens) {
+    const clean = token.replace(/[^a-z0-9]/g, '');
+    if (SPICY_TERMS.has(clean)) {
+      derivedMinSpice = Math.max(derivedMinSpice ?? 0, 3);
+      continue;
+    }
+    if (MILD_TERMS.has(clean)) {
+      derivedMaxSpice = Math.min(derivedMaxSpice ?? 5, 2);
+      continue;
+    }
+    kept.push(SPELLING_ALIASES[clean] ?? token);
+  }
+
+  return {
+    text: kept.join(' ').trim(),
+    derivedMinSpice,
+    derivedMaxSpice,
+  };
+}
+
 export async function searchRestaurants(
   db: Database,
   user: UserRow,
@@ -77,8 +161,17 @@ export async function searchRestaurants(
 ) {
   const at = now();
   const limit = input.limit ?? 8;
-  const queryLower = input.query?.trim().toLowerCase() ?? '';
-  const cuisineLower = input.cuisine?.trim().toLowerCase() ?? '';
+  const parsedQuery = parseSearchQuery(input.query);
+  const queryLower = parsedQuery.text;
+  const cuisineLower = normalizeSearchText(input.cuisine ?? '');
+  const effectiveMinSpice =
+    input.min_spice !== undefined || parsedQuery.derivedMinSpice !== undefined
+      ? Math.max(input.min_spice ?? 0, parsedQuery.derivedMinSpice ?? 0)
+      : undefined;
+  const effectiveMaxSpice =
+    input.max_spice !== undefined || parsedQuery.derivedMaxSpice !== undefined
+      ? Math.min(input.max_spice ?? 5, parsedQuery.derivedMaxSpice ?? 5)
+      : undefined;
   const maxPrice = input.max_price ?? user.budget ?? undefined;
   const inputExcluded = input.exclude_allergens?.length
     ? normalizeAllergenList(input.exclude_allergens)
@@ -94,7 +187,7 @@ export async function searchRestaurants(
   const openRestaurants = cityRestaurants.filter((r) => {
     if (!isRestaurantOpen(r, at)) return false;
     if (input.min_rating !== undefined && r.rating < input.min_rating) return false;
-    if (cuisineLower && !r.cuisine.toLowerCase().includes(cuisineLower)) return false;
+    if (cuisineLower && !normalizeSearchText(r.cuisine).includes(cuisineLower)) return false;
     return true;
   });
 
@@ -147,8 +240,10 @@ export async function searchRestaurants(
 
   for (const rest of openRestaurants) {
     const restDishes = dishesByRest.get(rest.id) ?? [];
-    const restNameMatches = queryLower ? rest.name.toLowerCase().includes(queryLower) : true;
-    const restCuisineMatches = queryLower ? rest.cuisine.toLowerCase().includes(queryLower) : true;
+    const restNameNorm = normalizeSearchText(rest.name);
+    const restCuisineNorm = normalizeSearchText(rest.cuisine);
+    const restNameMatches = queryLower ? restNameNorm.includes(queryLower) : true;
+    const restCuisineMatches = queryLower ? restCuisineNorm.includes(queryLower) : true;
 
     const matching: DishDTO[] = [];
     let quickestEta = Number.POSITIVE_INFINITY;
@@ -177,7 +272,7 @@ export async function searchRestaurants(
       }
 
       if (queryLower) {
-        const dishMatches = dish.name.toLowerCase().includes(queryLower);
+        const dishMatches = normalizeSearchText(dish.name).includes(queryLower);
         if (!dishMatches && !restNameMatches && !restCuisineMatches) {
           removals.query += 1;
           continue;
@@ -190,8 +285,8 @@ export async function searchRestaurants(
       }
 
       if (
-        (input.min_spice !== undefined && dish.spiceLevel < input.min_spice) ||
-        (input.max_spice !== undefined && dish.spiceLevel > input.max_spice)
+        (effectiveMinSpice !== undefined && dish.spiceLevel < effectiveMinSpice) ||
+        (effectiveMaxSpice !== undefined && dish.spiceLevel > effectiveMaxSpice)
       ) {
         removals.spice += 1;
         continue;

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { getIstMinutes, isRestaurantOpen, now, withinHours } from '../clock';
 import { computeDistanceEta, computeEtaMinutes, computeTravelMinutes, haversineKm, normalizeCity } from '../geo';
 import { checkDish, expandAllergens, normalizeAllergenList } from '../rules';
+import { normalizeSearchText, parseSearchQuery } from '../catalog';
 import { isPureAffirmative, isPureCancel } from '../confirm';
 import { getNextStatus, getStageDurationMs } from '../simulator';
 
@@ -210,6 +211,25 @@ describe('affirmative confirmation matching', () => {
     expect(isPureCancel('no')).toBe(true);
     expect(isPureCancel('nahi mat karo')).toBe(true);
     expect(isPureCancel('no, give me dosa instead')).toBe(false);
+  });
+});
+
+describe('search query normalization', () => {
+  it('treats spicy as min_spice 3 and normalizes common spellings', () => {
+    expect(parseSearchQuery('spicy')).toEqual({
+      text: '',
+      derivedMinSpice: 3,
+      derivedMaxSpice: undefined,
+    });
+    expect(parseSearchQuery('spicy biriyani')).toEqual({
+      text: 'biryani',
+      derivedMinSpice: 3,
+      derivedMaxSpice: undefined,
+    });
+    expect(normalizeSearchText('Hyderabadi Biriyani')).toBe('hyderabadi biryani');
+    expect(normalizeSearchText('Chiken Briyani')).toBe('chicken biryani');
+    expect(normalizeSearchText('Panir Massala Dosai')).toBe('paneer masala dosa');
+    expect(parseSearchQuery('teekha panir').derivedMinSpice).toBe(3);
   });
 });
 

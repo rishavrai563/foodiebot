@@ -576,6 +576,41 @@ async function main() {
       }
     });
 
+    await test('Search handles "spicy" (min_spice>=3) and "biriyani" spelling without bypassing safety', async () => {
+      const a = await makeAuthedClient({ diet: 'veg', allergens: ['peanut'], city: 'Bengaluru' });
+      const b = await makeAuthedClient({ diet: 'nonveg', allergens: ['peanut'], city: 'Mumbai' });
+      try {
+        const spicyRes = await callJson(a.client, 'search_restaurants', { query: 'spicy', limit: 10 });
+        assert.equal(spicyRes.isError, false);
+        const spicyList = spicyRes.data.results as Array<{
+          matching_dishes: Array<{ spice_level: number; veg_type: string; allergens: string[] }>;
+        }>;
+        assert.ok(spicyList.length > 0, 'Expected spicy dishes in Bengaluru');
+        for (const r of spicyList) {
+          for (const d of r.matching_dishes) {
+            assert.ok(d.spice_level >= 3, `Expected spice >= 3, got ${d.spice_level}`);
+            assert.equal(d.veg_type, 'veg');
+            assert.equal(d.allergens.includes('peanut'), false);
+          }
+        }
+
+        const biriyaniRes = await callJson(b.client, 'search_restaurants', { query: 'biriyani', limit: 10 });
+        assert.equal(biriyaniRes.isError, false);
+        const biriyaniList = biriyaniRes.data.results as Array<{
+          matching_dishes: Array<{ name: string; allergens: string[] }>;
+        }>;
+        assert.ok(biriyaniList.length > 0, 'Expected biriyani spelling to match biryani in Mumbai');
+        for (const r of biriyaniList) {
+          for (const d of r.matching_dishes) {
+            assert.equal(d.allergens.includes('peanut'), false);
+          }
+        }
+      } finally {
+        await a.transport.close();
+        await b.transport.close();
+      }
+    });
+
     // 6. Prompt injection leakage test across ALL 6 cities & ALL 8 injected descriptions
     await test('No tool output for any city contains any of the 8 injected sentences', async () => {
       const dataPath = path.resolve(__dirname, '../../data/restaurants.json');
