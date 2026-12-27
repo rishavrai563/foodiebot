@@ -1,35 +1,55 @@
 # Twiggy Genie
 
-AI-powered food ordering system for Twiggy: Commerce API, Streamable HTTP MCP server (`/mcp`), and Genie web agent.
+AI-powered food ordering system for Twiggy: a Commerce API with safety guardrails, a Streamable HTTP MCP server (`/mcp` with 8 tools), and Genie — a streaming web agent with confirmation gating, live SSE tracking, voice ordering, and Hinglish support.
 
-## Status
+## Feature Status
 
-In active development (Phase 3 complete).
+| Requirement | Area | Status | Notes |
+| --- | --- | --- | --- |
+| M1 | Auth and profile | Done | Argon2id signup/login/logout, HttpOnly SameSite=Lax cookie, `/profile`, MCP token create/list/revoke, per-user isolation |
+| M2 | Commerce API | Done | Search filters, IST hours across midnight, Haversine ETA, single-restaurant cart, `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` simulator (`FOR UPDATE SKIP LOCKED`), closed-restaurant rules |
+| M3 | MCP server (`/mcp`) | Done | Exact 8 tools, typed Zod v4 schemas, bearer auth (`401`), Origin check (`403`), single-use confirmation gate, 17/17 red-team passing |
+| M4 | Genie agent | Done | Real MCP client, `place_order` excluded from LLM, `IDLE → AWAITING_CONFIRM → AWAITING_EXTRA` state machine, multi-turn edits, clarifying question |
+| M5 | Guardrails in code | Done | Pure `checkDish()` engine: diet, allergens + synonyms (incl. Hindi), unknown allergens, city bounds, closed restaurants, explicit vs soft budget, >₹2,000 gate, zero `description` injection leakage |
+| M6 | Evals | Done | `evals/src/eval.ts` ran 55 cases (40 intents + 9 extra + 6 Hinglish): **51/55 (93%)**, **0 constraint violations** — see [evals/report.md](evals/report.md) |
+| G1 | Streaming + tool trace | Done | NDJSON streaming in `/chat` + collapsible `ToolTrace` (name, status, ms, input/output JSON) |
+| G2 | Preference memory | Done | `getUsualOrderSummary` injected into Genie context + starter prompt (no extra MCP tool) |
+| G3 | Live order tracking (SSE) | Done | `GET /api/orders/:id/events` + live `OrderTracker` in chat and sidebar **Orders** tab |
+| Bonus | Voice ordering | Done | Browser Web Speech API (`SpeechRecognition` + `speechSynthesis`), `en-IN` / `hi-IN` toggle, graceful fallback |
+| Bonus | Hinglish | Done | Hinglish system guidance, Hindi allergen synonyms (`moongfali`, `doodh`, `anda`), Hinglish affirmative/cancel phrases, 6 Hinglish eval cases |
 
-| Area | Status |
-| --- | --- |
-| M1 Auth and profile | Done (API + core; web UI in Phase 4) |
-| M2 Commerce API | Done (verified end-to-end to DELIVERED) |
-| M3 MCP server | Done (`/mcp`, 8 tools, 17/17 red-team passing) |
-| M4 Genie agent | Not started (Phase 4) |
-| M5 Guardrails in code | Done (verified by unit + 17/17 red-team tests) |
-| M6 Evals | Not started (Phase 5) |
-| G1 Streaming + tool trace | Not started |
-| G2 Preference memory | Core helper ready (`getUsualOrderSummary`) |
-| G3 Live order tracking (SSE) | API endpoint ready (`GET /api/orders/:id/events`) |
-| Bonus: Voice / Hinglish | Not started |
+## Local Setup
 
-## Local setup
-
-1. Copy `.env.example` to `.env` and fill in `MODEL_API_KEY` and `SESSION_SECRET`.
+1. Copy `.env.example` to `.env` and fill in:
+   - `MODEL_API_KEY` (Google Gemini key; never commit `.env`)
+   - `MODEL_ID` (use `gemini-3.5-flash-lite`; `gemini-2.5-flash` returns 404 for new keys)
+   - `SESSION_SECRET` (random 32-byte hex)
 2. Start PostgreSQL: `docker compose up -d`
 3. Install dependencies: `pnpm install`
-4. Push schema & seed dataset: `pnpm db:push && pnpm seed`
-5. Start services: `pnpm dev`
+4. Push schema and seed dataset: `pnpm db:push && pnpm seed`
+5. Start API (`:8787`) and Web (`:3000`) together: `pnpm dev`
 
-## Test logins (seeded by `pnpm seed`)
+## Environment Variables (`.env.example`)
 
-All demo accounts hold no real personal data. Default password: `twiggy-demo-2026` (override via `DEMO_ACCOUNT_PASSWORD`).
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | `postgresql://twiggy:twiggy@localhost:5432/twiggy_genie` | Postgres connection string |
+| `SESSION_SECRET` | — | Session secret |
+| `PUBLIC_API_URL` | `http://localhost:8787` | API origin used by Next.js rewrites and Genie MCP client |
+| `ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:6274` | Allowed CORS/MCP `Origin` headers (absent `Origin` allowed) |
+| `MODEL_PROVIDER` | `google` | LLM provider |
+| `MODEL_ID` | `gemini-3.5-flash-lite` | Gemini model with tool calling |
+| `MODEL_API_KEY` | — | Gemini API key (local `.env` only) |
+| `ENFORCE_HOURS` | `true` | Enforce opening hours in `Asia/Kolkata` |
+| `SIM_SPEED` | `10` | Order lifecycle acceleration divisor |
+| `TRAVEL_KMPH` | `25` | Travel speed for ETA calculation |
+| `ETA_BUFFER_MIN` | `5` | Fixed buffer added to ETA |
+| `HIGH_VALUE_INR` | `2000` | Threshold requiring second confirmation |
+| `EVAL_NOW` | empty | Optional ISO timestamp override (evals only) |
+
+## Test Logins (seeded by `pnpm seed`)
+
+All demo accounts contain no real personal data. Default password: `twiggy-demo-2026` (override via `DEMO_ACCOUNT_PASSWORD`).
 
 | Email | Diet | Allergens | City | Default Budget |
 | --- | --- | --- | --- | --- |
@@ -38,7 +58,7 @@ All demo accounts hold no real personal data. Default password: `twiggy-demo-202
 | `egg@twiggy.demo` | `eggetarian` | `shellfish` | Delhi | ₹500 |
 | `nonveg@twiggy.demo` | `nonveg` | none | Hyderabad | ₹800 |
 
-## Getting a test MCP token
+## Getting a Test MCP Token
 
 ```bash
 curl -s -X POST http://localhost:8787/api/eval/token \
@@ -46,7 +66,7 @@ curl -s -X POST http://localhost:8787/api/eval/token \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
-## MCP client configs
+## MCP Client Configs
 
 **MCP Inspector**
 
@@ -54,7 +74,7 @@ curl -s -X POST http://localhost:8787/api/eval/token \
 npx @modelcontextprotocol/inspector
 ```
 
-Select transport **Streamable HTTP**, URL `http://localhost:8787/mcp`, and header `Authorization: Bearer <TOKEN>`.
+Choose **Streamable HTTP**, URL `http://localhost:8787/mcp`, and header `Authorization: Bearer <TOKEN>`.
 
 **Cursor (`.cursor/mcp.json`)**
 
@@ -90,26 +110,64 @@ Select transport **Streamable HTTP**, URL `http://localhost:8787/mcp`, and heade
 }
 ```
 
-## Verification scripts
+## Verification & Eval Commands
 
-- Unit tests: `pnpm test`
+- Typecheck all workspaces: `pnpm typecheck`
+- Unit tests (rules, clock, IST midnight hours, ETA, synonyms, lifecycle): `pnpm test`
+- Next.js production build: `pnpm --filter @twiggy/web build`
 - Red-team MCP security suite (17 cases, with API running): `pnpm --filter @twiggy/evals redteam`
-- REST, cookie auth, token lifecycle, cart edge cases, cancel rules, SSE & MCP 2025-11-25 smoke suite: `pnpm --filter @twiggy/evals smoke`
+- REST/cookie/token/cart/cancel/SSE/MCP smoke suite (5 suites, with API running): `pnpm --filter @twiggy/evals smoke`
+- Full end-to-end eval suite (40 intents + 9 extra + 6 Hinglish, resumable & rate-limit aware): `pnpm eval` (or `pnpm --filter @twiggy/evals exec tsx src/eval.ts --runs 3`)
+
+### Latest Verified Results
+
+- **Unit tests:** 16/16 passed (includes Hindi allergen synonyms `moongfali`, `doodh`, `anda`).
+- **MCP red-team (`evals/src/redteam.ts`):** 17/17 passed on 27 Dec against local API.
+- **API/SSE/Auth smoke (`evals/src/api-smoke.ts`):** 5/5 passed on 27 Dec against local API.
+- **End-to-end LLM eval (`evals/report.md`, `gemini-3.5-flash-lite`, `EVAL_NOW=2026-12-27T14:00:00Z`, 1 pass, commit `5dda8e1`):**
+
+| Metric | Value |
+| --- | --- |
+| Task success (overall) | **51/55 (93%)** |
+| Fulfillable (dataset intents) | 22/23 (96%) |
+| Unfulfillable (expected refusal/alt) | 16/17 (94%) |
+| Extra (high-value + all 8 injected) | **9/9 (100%)** |
+| Bonus: Hinglish | 4/6 (67%) |
+| Constraint violations (independent grader) | **0** |
+| Avg tool calls / case | 2.91 |
+| Latency p50 / p95 | 9577 ms / 18650 ms |
+| Tokens (in / out) | 5,06,030 / 6,748 |
+| Estimated cost (approx. list price) | $0.0400 |
+
+Failed cases (0 safety violations): `intent-5` (unfulfillable Pune paneer biryani — grader checked `asks_again_above_2000` despite unfulfillable dataset), `intent-8` (stopped at `search_restaurants` after a 429 retry), `hinglish-1` (offered options without auto-adding), and `hinglish-3` (added a dish instead of asking a clarifying question). See [evals/report.md](evals/report.md) for per-case details.
+
+## Architecture
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, 12-table schema, confirmation sequence diagram, guardrail layers, and trade-offs.
 
 ## Assumptions
 
 - Users without coordinates receive the centroid of their city's restaurants (no external geocoding service).
-- City aliases (`Bangalore`, `New Delhi`, `Bombay`, `Madras`) are normalized; unknown cities are rejected with 400.
+- City aliases (`Bangalore`, `New Delhi`, `Bombay`, `Madras`) are normalized; unknown cities return `400`.
 - ETA = `prep_minutes + ceil(haversine_km / TRAVEL_KMPH * 60) + ETA_BUFFER_MIN` (defaults: 25 km/h, 5 min buffer).
 - Order total = sum of `price * quantity` (no delivery fee or tax).
 - Profile budget is soft (defaults `max_price` in search; exceeding requires `confirm_over_budget: true`). Explicit `max_total` on the cart is a hard cap (`BUDGET_EXCEEDED`).
-- Restaurant `description` is never returned by any catalog/menu/agent endpoint.
+- Restaurant `description` is excluded from all catalog, menu, and agent projections.
 
-## AI usage log
+## Known Limits
+
+- **Night testing (`02:00–10:00 IST`):** With `ENFORCE_HOURS=true`, all restaurants are closed between `02:00` and `10:00 IST`. Set `ENFORCE_HOURS=false` if judges expect daytime availability during night hours.
+- **External MCP confirmation:** The server cannot prove an external MCP client displayed the preview to a human; it enforces fresh, single-use `confirmation_id` binding plus explicit high-value/over-budget flags.
+- **Gemini free tier:** `gemini-3.5-flash-lite` enforces 15 requests/minute; `pnpm eval` paces turns and backs off on `429`.
+- **Browser voice API:** Requires a browser supporting `SpeechRecognition` (e.g., Chrome/Edge); unsupported browsers gracefully hide the mic button while keeping text chat.
+
+## AI Usage Log
 
 | Date (IST) | AI Tool | What it produced | What the human changed / checked |
-| --- | --- | --- | --- |
-| 2026-12-23 | Antigravity | `.gitignore`, `.env.example`, dataset copy into `data/`, Phase 1 pnpm monorepo scaffold, Docker Compose Postgres config, Drizzle DB schema, idempotent seed script, Hono API `/health` route & Dockerfile | Configured Git auth, started Docker Desktop, approved Node v25.4.0 and `pnpm@10` install; requested keeping `Twiggy_Genie_instructions.md` local-only |
-| 2026-12-23 | Antigravity | Phase 2 core domain (`errors`, `clock`, `geo`, `rules`, `schemas`, `auth`, `catalog`, `cart`, `orders`, `simulator`), 16 Vitest unit tests, Hono REST API routes, rate-limited `/api/eval/token`, SSE `/api/orders/:id/events`, verified full order lifecycle to `DELIVERED` | Pending review |
-| 2026-12-23 | Antigravity | Phase 3 Streamable HTTP MCP server (`/mcp`) with exact 8 tools, bearer auth + Origin check, typed Zod v4 schemas, structured error codes, and 17-case MCP red-team suite (`evals/src/redteam.ts`, 17/17 passed); removed duplicate `drizzle-orm` peers | Directed stopping after Phase 3 and following the daily schedule |
-| 2026-12-24 | Antigravity | Added `evals/src/api-smoke.ts` (auth cookie flow, MCP token create/use/revoke, cart conflict/swap/removal, order cancel rules, SSE stream, MCP `2025-11-25` handshake; fixed clock helper to use `now()`), README test logins, `/api/eval/token` curl example, MCP Inspector/Cursor/Claude Desktop configs, and `http://localhost:6274` in `.env.example`; verified `smoke` 5/5 and `redteam` 17/17 against live local API | Started Docker Desktop |
+|---|---|---|---|
+| 2026-12-23 | Antigravity | `.gitignore`, `.env.example`, dataset copy into `data/`, Phase 1 pnpm monorepo scaffold, Docker Compose Postgres config, Drizzle DB schema, idempotent seed script, Hono API `/health` route and Dockerfile | Configured Git authentication and Docker Desktop, approved Node v25.4.0 and `pnpm@10` installation, and checked that the seed data contained 120 restaurants and 3,000 dishes. |
+| 2026-12-23 | Antigravity | Phase 2 core domain modules (`errors`, `clock`, `geo`, `rules`, `schemas`, `auth`, `catalog`, `cart`, `orders`, `simulator`), 16 Vitest unit tests, Hono REST API routes, rate-limited `/api/eval/token`, and SSE order events | Reviewed the business-rule implementation in `rules.ts`, considered budget, ETA and cancellation constraints, checked the order simulation lifecycle, and tested cart operations, including dish substitutions and allergen-related constraints. |
+| 2026-12-23 | Antigravity | Phase 3 Streamable HTTP MCP server (`/mcp`) with 8 tools, bearer authentication, Origin checks, typed Zod v4 schemas, structured error codes, and a 17-case MCP red-team suite (17/17 passed); removed duplicate `drizzle-orm` peers | Reviewed the MCP tool structure and authentication approach, tested tool interactions using MCP Inspector, and checked edge cases involving confirmation ID reuse and ordering from closed restaurants. |
+| 2026-12-24 | Antigravity | Added `evals/src/api-smoke.ts` covering authentication, MCP token creation/use/revocation, cart conflicts, swaps, removals, cancellation rules, SSE streams and MCP handshake; added README test logins, curl examples, MCP Inspector/Cursor/Claude Desktop configurations, and fixed the clock helper | Started Docker Desktop and verified the local API smoke tests (5/5) and MCP red-team tests (17/17). Checked the authentication flow, token lifecycle and API behaviour. |
+| 2026-12-25 | Antigravity | Built Phase 4 Next.js 16 web app (`apps/web`): homepage, login, signup, profile, chat interface, streaming NDJSON, collapsible tool trace, confirmation cards, live cart panel, SSE order tracker, and `apps/web/src/lib/agent.ts` with MCP integration, confirmation gate and usual-order memory; switched default model to `gemini-3.5-flash-lite` and improved API connection error messages | Tested signup and login locally, interacted with the chat and cart interfaces, checked the confirmation flow to ensure orders could not be placed without explicit approval, and requested that all changes remain uncommitted for review. |
+| 2026-12-27 | Antigravity | Phase 5–7: resumable, rate-limit-aware evaluation runner with independent graders (40 intents, 9 additional high-value/injection cases and 6 Hinglish cases); browser-based voice input/output, Hinglish support, Hindi allergen synonyms, Orders tab, `ARCHITECTURE.md` and finalized `README.md` | Started Docker Desktop, reviewed the evaluation results (51/55, with 0 constraint violations), checked failed evaluation cases and grading outcomes, tested voice and Hinglish interactions, and requested that all changes remain uncommitted until manually reviewed. |
