@@ -2,6 +2,9 @@
 
 AI-powered food ordering system for Twiggy: a Commerce API with safety guardrails, a Streamable HTTP MCP server (`/mcp` with 8 tools), and Genie — a streaming web agent with confirmation gating, live SSE tracking, voice ordering, and Hinglish support.
 
+**Live app:** https://foodiebot-pied.vercel.app
+**API / MCP:** https://foodiebot-api.onrender.com (MCP endpoint: `/mcp`)
+
 ## Feature Status
 
 | Requirement | Area | Status | Notes |
