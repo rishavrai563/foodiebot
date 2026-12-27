@@ -9,5 +9,6 @@ export * from './auth';
 export * from './catalog';
 export * from './cart';
 export * from './orders';
+export * from './confirm';
 export * from './simulator';
 export { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';

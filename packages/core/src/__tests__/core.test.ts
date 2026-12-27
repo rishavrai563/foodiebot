@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { getIstMinutes, isRestaurantOpen, now, withinHours } from '../clock';
 import { computeDistanceEta, computeEtaMinutes, computeTravelMinutes, haversineKm, normalizeCity } from '../geo';
 import { checkDish, expandAllergens, normalizeAllergenList } from '../rules';
+import { isPureAffirmative, isPureCancel } from '../confirm';
 import { getNextStatus, getStageDurationMs } from '../simulator';
 
 describe('clock and opening hours', () => {
@@ -177,6 +178,38 @@ describe('safety rules (checkDish)', () => {
     const res = checkDish(peanutDish, openRest, user, { excludedAllergens: [] }, { at: openAt });
     expect(res.allowed).toBe(false);
     expect(res.violations[0]?.code).toBe('ALLERGEN_BLOCKED');
+  });
+});
+
+describe('affirmative confirmation matching', () => {
+  it('accepts natural confirmations and rejects edits', () => {
+    for (const phrase of [
+      'yes',
+      'yes please',
+      'yes, place it',
+      'yes place the order',
+      'haan kardo',
+      'haan kar do!',
+      'confirm',
+      'haan ji',
+      'ok, go ahead',
+    ]) {
+      expect(isPureAffirmative(phrase), `expected "${phrase}" to confirm`).toBe(true);
+    }
+
+    for (const edit of [
+      'yes but make it two',
+      'yes, without onion',
+      'yes add a coke',
+      'ok swap it for less spicy',
+      'haan par ek hi dena',
+    ]) {
+      expect(isPureAffirmative(edit), `expected "${edit}" to be treated as an edit`).toBe(false);
+    }
+
+    expect(isPureCancel('no')).toBe(true);
+    expect(isPureCancel('nahi mat karo')).toBe(true);
+    expect(isPureCancel('no, give me dosa instead')).toBe(false);
   });
 });
 
