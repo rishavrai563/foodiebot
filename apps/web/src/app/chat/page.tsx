@@ -82,22 +82,45 @@ function getSpeechRecognitionCtor(): (new () => BrowserSpeechRecognition) | null
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+function detectHinglish(text: string): boolean {
+  return /\b(kya|hai|hain|kar|dein|do|chahiye|aapka|aapki|haan|nahi|nahin|batao|bataiye|mein|ke|ka|ki|liye|theek|thik|accha|achha|teekha|kam|zyada|order kar|place kar|bilkul)\b/i.test(
+    text,
+  );
+}
+
+function renderFormattedMessage(text: string) {
+  // Safe React rendering for **bold** markdown without dangerouslySetInnerHTML
+  const parts = text.split(/(\*\*[^*\n]+\*\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={i} className="font-bold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
+
 function speakText(text: string, lang: 'en-IN' | 'hi-IN') {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
   const clean = text
     .replace(/[*_`#>]/g, '')
+    .replace(/[—–]/g, ', ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!clean) return;
+  const effectiveLang = lang === 'hi-IN' || detectHinglish(clean) ? 'hi-IN' : 'en-IN';
   const utter = new SpeechSynthesisUtterance(clean);
-  utter.lang = lang;
+  utter.lang = effectiveLang;
   const voices = window.speechSynthesis.getVoices();
   const preferred =
-    voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
+    voices.find((v) => v.lang.toLowerCase() === effectiveLang.toLowerCase()) ??
+    voices.find((v) => v.lang.toLowerCase().startsWith(effectiveLang.slice(0, 2).toLowerCase()));
   if (preferred) utter.voice = preferred;
-  utter.rate = 1.03;
+  utter.rate = 1.02;
   window.speechSynthesis.speak(utter);
 }
 
@@ -498,7 +521,7 @@ export default function ChatPage() {
                         : 'bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)] rounded-bl-md'
                     }`}
                   >
-                    {m.content}
+                    {m.role === 'assistant' ? renderFormattedMessage(m.content) : m.content}
                   </div>
                   {m.tools && m.tools.length > 0 && <ToolTrace tools={m.tools} />}
                   {m.order && (
@@ -517,7 +540,9 @@ export default function ChatPage() {
               <div className="flex justify-start">
                 <div className="max-w-[88%] sm:max-w-[78%]">
                   <div className="rounded-2xl rounded-bl-md px-4 py-2.5 text-sm bg-[var(--bg)] border border-[var(--border)] whitespace-pre-wrap leading-relaxed">
-                    {liveText || (
+                    {liveText ? (
+                      renderFormattedMessage(liveText)
+                    ) : (
                       <span className="text-[var(--ink-muted)] animate-pulse">Thinking…</span>
                     )}
                   </div>
