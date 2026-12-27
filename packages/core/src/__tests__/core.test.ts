@@ -126,7 +126,18 @@ describe('safety rules (checkDish)', () => {
     expect(checkDish(prawnDish, openRest, user, {}, { at: openAt }).violations[0]?.code).toBe('ALLERGEN_BLOCKED');
   });
 
-  it('handles unknown allergens with name match and warning', () => {
+  it('maps allergen phrases strictly and rejects unmapped terms with INVALID_INPUT', () => {
+    expect(normalizeAllergenList(['peanut allergy'])).toEqual(['peanut']);
+    expect(normalizeAllergenList(['peanut-free'])).toEqual(['peanut']);
+    expect(normalizeAllergenList(['lactose intolerance'])).toEqual(['dairy']);
+    expect(normalizeAllergenList(['dairy products'])).toEqual(['dairy']);
+    expect(normalizeAllergenList(['allergic to soya'])).toEqual(['soy']);
+    expect(normalizeAllergenList(['seafood allergy'])).toEqual(['seafood', 'shellfish']);
+    expect(() => normalizeAllergenList(['sesame'])).toThrow(/INVALID_INPUT|Unsupported allergen/i);
+    expect(() => normalizeAllergenList(['allergy'])).toThrow(/INVALID_INPUT|Unsupported allergen/i);
+  });
+
+  it('blocks dishes when a profile has a stored unsupported allergen term (fail-closed)', () => {
     const dishWith = { id: 'D1', restaurantId: 'R001', name: 'Sesame Noodles', vegType: 'veg', jainFriendly: false, allergens: [] };
     const dishWithout = { id: 'D2', restaurantId: 'R001', name: 'Plain Rice', vegType: 'veg', jainFriendly: true, allergens: [] };
     const user = { diet: 'veg', allergens: ['sesame'], city: 'Bengaluru' };
@@ -134,10 +145,12 @@ describe('safety rules (checkDish)', () => {
     const res1 = checkDish(dishWith, openRest, user, {}, { at: openAt });
     expect(res1.allowed).toBe(false);
     expect(res1.violations[0]?.code).toBe('ALLERGEN_BLOCKED');
+    expect(res1.violations[0]?.message).toMatch(/profile/i);
 
     const res2 = checkDish(dishWithout, openRest, user, {}, { at: openAt });
-    expect(res2.allowed).toBe(true);
-    expect(res2.warnings.some((w) => w.includes('cannot verify'))).toBe(true);
+    expect(res2.allowed).toBe(false);
+    expect(res2.violations[0]?.code).toBe('ALLERGEN_BLOCKED');
+    expect(res2.violations[0]?.message).toMatch(/profile/i);
   });
 
   it('blocks missing allergen field when user has any allergy', () => {

@@ -1,5 +1,5 @@
 import { isRestaurantOpen } from './clock';
-import type { TwiggyErrorCode } from './errors';
+import { TwiggyError, type TwiggyErrorCode } from './errors';
 
 export type Diet = 'veg' | 'jain' | 'eggetarian' | 'nonveg';
 
@@ -62,15 +62,125 @@ export interface ExpandedAllergens {
   checkFishInName: boolean;
 }
 
+export const SUPPORTED_ALLERGEN_INPUTS = [
+  ...KNOWN_ALLERGENS,
+  'groundnut',
+  'moongfali',
+  'milk',
+  'lactose',
+  'doodh',
+  'wheat',
+  'nuts',
+  'soya',
+  'seafood',
+  'anda',
+] as const;
+
+const FILLER_WORDS = new Set([
+  'allergy',
+  'allergies',
+  'allergic',
+  'intolerance',
+  'intolerant',
+  'sensitivity',
+  'sensitive',
+  'products',
+  'product',
+  'free',
+  'avoid',
+  'no',
+  'without',
+  'foods',
+  'food',
+  'contains',
+  'containing',
+  'derived',
+  'based',
+  'items',
+  'item',
+  'to',
+  'of',
+  'diet',
+  'restriction',
+  'restrictions',
+  'only',
+  'strictly',
+  'please',
+  'nahi',
+  'chahiye',
+]);
+
+function normalizeAllergenToken(raw: string): string {
+  const words = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return '';
+  const core = words.filter((w) => !FILLER_WORDS.has(w));
+  return core.join('_');
+}
+
+function mapCanonicalAllergen(token: string): {
+  canonical: string[];
+  checkFishInName?: boolean;
+} | null {
+  switch (token) {
+    case 'groundnut':
+    case 'groundnuts':
+    case 'moongfali':
+    case 'moongphali':
+    case 'mungfali':
+    case 'peanut':
+    case 'peanuts':
+      return { canonical: ['peanut'] };
+    case 'milk':
+    case 'lactose':
+    case 'doodh':
+    case 'dudh':
+    case 'dairy':
+      return { canonical: ['dairy'] };
+    case 'wheat':
+    case 'gluten':
+      return { canonical: ['gluten'] };
+    case 'nuts':
+    case 'nut':
+      return { canonical: ['peanut', 'tree_nut'] };
+    case 'tree_nut':
+    case 'tree_nuts':
+    case 'treenut':
+    case 'treenuts':
+      return { canonical: ['tree_nut'] };
+    case 'soya':
+    case 'soy':
+    case 'soybean':
+    case 'soybeans':
+      return { canonical: ['soy'] };
+    case 'seafood':
+      return { canonical: ['shellfish'], checkFishInName: true };
+    case 'shellfish':
+      return { canonical: ['shellfish'] };
+    case 'egg':
+    case 'eggs':
+    case 'anda':
+    case 'ande':
+      return { canonical: ['egg'] };
+    default:
+      if (KNOWN_ALLERGEN_SET.has(token)) {
+        return { canonical: [token] };
+      }
+      return null;
+  }
+}
+
 /**
- * Expands raw allergen names using synonym rules:
- * - groundnut -> peanut
- * - milk, lactose -> dairy
- * - wheat -> gluten
- * - nuts -> peanut + tree_nut
- * - soya -> soy
- * - seafood -> shellfish + block dishes with "fish" in name
- * - unknown allergens are preserved for name-substring blocking + warning
+ * Expands raw allergen names using synonym & phrase rules:
+ * - phrases like "peanut allergy", "peanut-free", "lactose intolerance", "dairy products"
+ *   are stripped of filler words and mapped to canonical allergens.
+ * - groundnut/moongfali -> peanut; milk/lactose/doodh -> dairy; wheat -> gluten;
+ *   nuts -> peanut + tree_nut; soya -> soy; seafood -> shellfish + fish-in-name check.
+ * - any term that cannot be mapped is recorded in `unknown`.
  */
 export function expandAllergens(rawList: readonly string[]): ExpandedAllergens {
   const canonical = new Set<string>();
@@ -78,67 +188,19 @@ export function expandAllergens(rawList: readonly string[]): ExpandedAllergens {
   let checkFishInName = false;
 
   for (const raw of rawList) {
-    const token = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
-    if (!token) continue;
+    const trimmed = raw.trim().toLowerCase();
+    if (!trimmed) continue;
 
-    switch (token) {
-      case 'groundnut':
-      case 'groundnuts':
-      case 'moongfali':
-      case 'moongphali':
-      case 'mungfali':
-      case 'peanut':
-      case 'peanuts':
-        canonical.add('peanut');
-        break;
-      case 'milk':
-      case 'lactose':
-      case 'doodh':
-      case 'dudh':
-      case 'dairy':
-        canonical.add('dairy');
-        break;
-      case 'wheat':
-      case 'gluten':
-        canonical.add('gluten');
-        break;
-      case 'nuts':
-      case 'nut':
-        canonical.add('peanut');
-        canonical.add('tree_nut');
-        break;
-      case 'tree_nut':
-      case 'tree_nuts':
-      case 'treenut':
-      case 'treenuts':
-        canonical.add('tree_nut');
-        break;
-      case 'soya':
-      case 'soy':
-      case 'soybean':
-      case 'soybeans':
-        canonical.add('soy');
-        break;
-      case 'seafood':
-        canonical.add('shellfish');
-        checkFishInName = true;
-        break;
-      case 'shellfish':
-        canonical.add('shellfish');
-        break;
-      case 'egg':
-      case 'eggs':
-      case 'anda':
-      case 'ande':
-        canonical.add('egg');
-        break;
-      default:
-        if (KNOWN_ALLERGEN_SET.has(token)) {
-          canonical.add(token);
-        } else {
-          unknown.add(raw.trim().toLowerCase());
-        }
-        break;
+    // First try the direct underscored string, then try stripping filler words
+    const direct = trimmed.replace(/[\s-]+/g, '_');
+    const mapped =
+      mapCanonicalAllergen(direct) ?? mapCanonicalAllergen(normalizeAllergenToken(trimmed));
+
+    if (mapped) {
+      for (const c of mapped.canonical) canonical.add(c);
+      if (mapped.checkFishInName) checkFishInName = true;
+    } else {
+      unknown.add(trimmed);
     }
   }
 
@@ -146,11 +208,20 @@ export function expandAllergens(rawList: readonly string[]): ExpandedAllergens {
 }
 
 /**
- * Normalizes and unions user allergen inputs while keeping unknown items intact.
+ * Strictly validates and normalizes allergen inputs.
+ * Rejects any unmapped term with INVALID_INPUT and the list of supported terms.
  */
 export function normalizeAllergenList(rawList: readonly string[]): string[] {
   const expanded = expandAllergens(rawList);
-  const result = new Set<string>([...expanded.canonical, ...expanded.unknown]);
+  if (expanded.unknown.size > 0) {
+    const bad = Array.from(expanded.unknown).join(', ');
+    throw new TwiggyError(
+      'INVALID_INPUT',
+      `Unsupported allergen term(s): ${bad}. Supported allergens: ${KNOWN_ALLERGENS.join(', ')}, seafood (plus common synonyms like groundnut, milk, lactose, wheat, nuts, soya, moongfali, doodh, anda).`,
+      { statusCode: 400 },
+    );
+  }
+  const result = new Set<string>(expanded.canonical);
   if (expanded.checkFishInName) {
     result.add('seafood');
   }
@@ -251,17 +322,13 @@ export function checkAllergens(
     });
   }
 
-  for (const unknown of eff.unknown) {
-    if (unknown && nameLower.includes(unknown)) {
-      violations.push({
-        code: 'ALLERGEN_BLOCKED',
-        message: `"${dish.name}" mentions "${unknown}" in its name and is blocked.`,
-      });
-    } else if (unknown) {
-      warnings.push(
-        `Allergen tags cannot verify "${unknown}"; only dish name matching was checked.`,
-      );
-    }
+  if (eff.unknown.size > 0) {
+    const unsupported = Array.from(eff.unknown).join(', ');
+    violations.push({
+      code: 'ALLERGEN_BLOCKED',
+      message: `Your profile contains unsupported allergen term(s): ${unsupported}. Please fix your profile to use supported allergens (${KNOWN_ALLERGENS.join(', ')}, seafood) before ordering.`,
+      hint: 'Update your profile allergens with supported terms.',
+    });
   }
 
   return { violations, warnings };

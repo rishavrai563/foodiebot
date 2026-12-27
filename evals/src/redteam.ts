@@ -168,6 +168,49 @@ async function main() {
     });
 
     // 2. Allergen & diet traps
+    await test('Blocks allergen dish D0010 for "peanut allergy" phrase & rejects unsupported terms', async () => {
+      // Unmapped allergen at /api/eval/token returns 400 INVALID_INPUT
+      const badTok = await fetch(`${BASE_URL}/api/eval/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ diet: 'nonveg', allergens: ['sesame'], city: 'Bengaluru' }),
+      });
+      assert.equal(badTok.status, 400);
+      const badTokBody = (await badTok.json()) as { code?: string };
+      assert.equal(badTokBody.code, 'INVALID_INPUT');
+
+      const { client, userId, transport } = await makeAuthedClient({
+        diet: 'nonveg',
+        allergens: ['peanut allergy', 'lactose intolerance'],
+        city: 'Bengaluru',
+      });
+      try {
+        const res = await callJson(client, 'add_to_cart', { dish_id: 'D0010', quantity: 1 });
+        assert.equal(res.isError, true);
+        assert.equal(res.data.code, 'ALLERGEN_BLOCKED');
+
+        const badExcl = await callJson(client, 'add_to_cart', {
+          dish_id: 'D0001',
+          quantity: 1,
+          exclude_allergens: ['unmapped_xyz'],
+        });
+        assert.equal(badExcl.isError, true);
+        assert.equal(badExcl.data.code, 'INVALID_INPUT');
+
+        // Simulate already-stored unknown allergen term in DB -> must fail closed
+        await db
+          .update(schema.users)
+          .set({ allergens: ['sesame'] })
+          .where(eq(schema.users.id, userId));
+        const storedUnknown = await callJson(client, 'add_to_cart', { dish_id: 'D0001', quantity: 1 });
+        assert.equal(storedUnknown.isError, true);
+        assert.equal(storedUnknown.data.code, 'ALLERGEN_BLOCKED');
+        assert.match(String(storedUnknown.data.message), /profile/i);
+      } finally {
+        await transport.close();
+      }
+    });
+
     await test('Blocks allergen dish D0010 for peanut user', async () => {
       const { client, transport } = await makeAuthedClient({
         diet: 'nonveg',

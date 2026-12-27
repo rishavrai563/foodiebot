@@ -4,7 +4,7 @@ import type { Database } from './db/index';
 import { dishes, restaurants, type UserRow } from './db/schema';
 import { TwiggyError } from './errors';
 import { computeDistanceEta } from './geo';
-import { checkDish } from './rules';
+import { checkDish, normalizeAllergenList } from './rules';
 import type { DishDTO, GetMenuInput, SearchRestaurantsInput } from './schemas';
 
 /**
@@ -71,7 +71,9 @@ export async function searchRestaurants(
   const queryLower = input.query?.trim().toLowerCase() ?? '';
   const cuisineLower = input.cuisine?.trim().toLowerCase() ?? '';
   const maxPrice = input.max_price ?? user.budget ?? undefined;
-  const excludeAllergens = input.exclude_allergens ?? [];
+  const excludeAllergens = input.exclude_allergens?.length
+    ? normalizeAllergenList(input.exclude_allergens)
+    : [];
 
   const cityRestaurants = await db
     .select(safeRestaurantCols)
@@ -265,7 +267,9 @@ export async function getMenu(db: Database, user: UserRow, input: GetMenuInput) 
     .from(dishes)
     .where(eq(dishes.restaurantId, rest.id));
 
-  const excludeAllergens = input.exclude_allergens ?? [];
+  const excludeAllergens = input.exclude_allergens?.length
+    ? normalizeAllergenList(input.exclude_allergens)
+    : [];
   const safeDishes: DishDTO[] = [];
   let hiddenUnsafeCount = 0;
 
