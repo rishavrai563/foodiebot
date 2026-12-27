@@ -236,6 +236,7 @@ export async function searchRestaurants(
     eta_minutes: number;
     is_open: boolean;
     matching_dishes: DishDTO[];
+    _hasDishMatch: boolean;
   }> = [];
 
   for (const rest of openRestaurants) {
@@ -245,7 +246,8 @@ export async function searchRestaurants(
     const restNameMatches = queryLower ? restNameNorm.includes(queryLower) : true;
     const restCuisineMatches = queryLower ? restCuisineNorm.includes(queryLower) : true;
 
-    const matching: DishDTO[] = [];
+    const dishNameMatching: DishDTO[] = [];
+    const restOnlyMatching: DishDTO[] = [];
     let quickestEta = Number.POSITIVE_INFINITY;
 
     for (const dish of restDishes) {
@@ -271,12 +273,10 @@ export async function searchRestaurants(
         continue;
       }
 
-      if (queryLower) {
-        const dishMatches = normalizeSearchText(dish.name).includes(queryLower);
-        if (!dishMatches && !restNameMatches && !restCuisineMatches) {
-          removals.query += 1;
-          continue;
-        }
+      const dishMatches = queryLower ? normalizeSearchText(dish.name).includes(queryLower) : true;
+      if (queryLower && !dishMatches && !restNameMatches && !restCuisineMatches) {
+        removals.query += 1;
+        continue;
       }
 
       if (maxPrice !== undefined && dish.price > maxPrice) {
@@ -308,25 +308,39 @@ export async function searchRestaurants(
       if (etaMinutes < quickestEta) {
         quickestEta = etaMinutes;
       }
-      matching.push(toDishDTO(dish, etaMinutes));
+      const dto = toDishDTO(dish, etaMinutes);
+      if (dishMatches) {
+        dishNameMatching.push(dto);
+      } else {
+        restOnlyMatching.push(dto);
+      }
     }
 
-    if (matching.length > 0) {
-      matching.sort((a, b) => b.rating - a.rating || a.price - b.price);
+    const chosen = dishNameMatching.length > 0 ? dishNameMatching : restOnlyMatching;
+    if (chosen.length > 0) {
+      chosen.sort((a, b) => b.rating - a.rating || a.price - b.price);
+      const restQuickest = Math.min(...chosen.map((d) => d.eta_minutes));
       results.push({
         restaurant_id: rest.id,
         name: rest.name,
         cuisine: rest.cuisine,
         rating: rest.rating,
-        eta_minutes: quickestEta,
+        eta_minutes: Number.isFinite(restQuickest) ? restQuickest : quickestEta,
         is_open: true,
-        matching_dishes: matching.slice(0, 3),
+        matching_dishes: chosen.slice(0, 3),
+        _hasDishMatch: dishNameMatching.length > 0,
       });
     }
   }
 
-  results.sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes);
-  const sliced = results.slice(0, limit);
+  // Rank restaurants with direct dish-name matches above restaurant-name-only matches
+  results.sort(
+    (a, b) =>
+      Number(b._hasDishMatch) - Number(a._hasDishMatch) ||
+      b.rating - a.rating ||
+      a.eta_minutes - b.eta_minutes,
+  );
+  const sliced = results.slice(0, limit).map(({ _hasDishMatch: _ignored, ...rest }) => rest);
 
   if (sliced.length === 0) {
     const top = Object.entries(removals).sort((a, b) => b[1] - a[1])[0];

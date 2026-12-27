@@ -250,42 +250,61 @@ export async function placeOrder(db: Database, user: UserRow, input: PlaceOrderI
       );
     }
 
-    // First call requiring high-value or over-budget confirmation MUST return *_CONFIRMATION_REQUIRED
-    // and persist the challenge timestamp even though no order is created.
-    if (dto.total > highValueThreshold) {
-      if (!conf.highValueChallengedAt || !input.confirm_high_value) {
-        if (!conf.highValueChallengedAt) {
-          await tx
-            .update(confirmations)
-            .set({ highValueChallengedAt: at })
-            .where(eq(confirmations.idHash, idHash));
-        }
+    // First call requiring high-value or over-budget confirmation MUST record ALL required
+    // challenge timestamps and return *_CONFIRMATION_REQUIRED even if flags are already passed.
+    const needsHighValue = dto.total > highValueThreshold;
+    const needsOverBudget = freshUser.budget !== null && dto.total > freshUser.budget;
+    const missingHighValueChallenge = needsHighValue && !conf.highValueChallengedAt;
+    const missingOverBudgetChallenge = needsOverBudget && !conf.overBudgetChallengedAt;
+
+    if (missingHighValueChallenge || missingOverBudgetChallenge) {
+      await tx
+        .update(confirmations)
+        .set({
+          ...(missingHighValueChallenge ? { highValueChallengedAt: at } : {}),
+          ...(missingOverBudgetChallenge ? { overBudgetChallengedAt: at } : {}),
+        })
+        .where(eq(confirmations.idHash, idHash));
+
+      if (needsHighValue) {
         return {
           ok: false,
           error: new TwiggyError(
             'HIGH_VALUE_CONFIRMATION_REQUIRED',
-            `Order total ₹${dto.total} exceeds ₹${highValueThreshold}. Ask the user for explicit high-value confirmation and call place_order again with confirm_high_value: true.`,
+            `Order total ₹${dto.total} exceeds ₹${highValueThreshold}${
+              needsOverBudget ? ` and your default budget of ₹${freshUser.budget}` : ''
+            }. Ask the user for explicit confirmation and call place_order again with the matching flag(s).`,
           ),
         };
       }
+
+      return {
+        ok: false,
+        error: new TwiggyError(
+          'OVER_BUDGET_CONFIRMATION_REQUIRED',
+          `Order total ₹${dto.total} exceeds your default budget of ₹${freshUser.budget}. Ask the user for explicit confirmation and call place_order again with confirm_over_budget: true.`,
+        ),
+      };
     }
 
-    if (freshUser.budget !== null && dto.total > freshUser.budget) {
-      if (!conf.overBudgetChallengedAt || !input.confirm_over_budget) {
-        if (!conf.overBudgetChallengedAt) {
-          await tx
-            .update(confirmations)
-            .set({ overBudgetChallengedAt: at })
-            .where(eq(confirmations.idHash, idHash));
-        }
-        return {
-          ok: false,
-          error: new TwiggyError(
-            'OVER_BUDGET_CONFIRMATION_REQUIRED',
-            `Order total ₹${dto.total} exceeds your default budget of ₹${freshUser.budget}. Ask the user for explicit confirmation and call place_order again with confirm_over_budget: true.`,
-          ),
-        };
-      }
+    if (needsHighValue && !input.confirm_high_value) {
+      return {
+        ok: false,
+        error: new TwiggyError(
+          'HIGH_VALUE_CONFIRMATION_REQUIRED',
+          `Order total ₹${dto.total} exceeds ₹${highValueThreshold}. Pass confirm_high_value: true after explicit confirmation.`,
+        ),
+      };
+    }
+
+    if (needsOverBudget && !input.confirm_over_budget) {
+      return {
+        ok: false,
+        error: new TwiggyError(
+          'OVER_BUDGET_CONFIRMATION_REQUIRED',
+          `Order total ₹${dto.total} exceeds your default budget of ₹${freshUser.budget}. Pass confirm_over_budget: true after explicit confirmation.`,
+        ),
+      };
     }
 
     const orderId = crypto.randomUUID();

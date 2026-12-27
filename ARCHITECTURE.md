@@ -109,7 +109,7 @@ sequenceDiagram
   end
 ```
 
-For high-value (`> HIGH_VALUE_INR`) and over-budget orders, the **first** `place_order` call on a confirmation **always** returns `HIGH_VALUE_CONFIRMATION_REQUIRED` or `OVER_BUDGET_CONFIRMATION_REQUIRED` even if the flags are already passed, and **persists** `high_value_challenged_at` / `over_budget_challenged_at` on the `confirmations` row by returning `{ ok: false, error }` from the transaction instead of throwing. Only a subsequent call with the matching flag succeeds. If an MCP client declares `elicitation` capability, `/mcp` also prompts the user directly via `elicitInput`.
+For high-value (`> HIGH_VALUE_INR`) and over-budget orders, the **first** `place_order` call on a confirmation **always** returns `HIGH_VALUE_CONFIRMATION_REQUIRED` or `OVER_BUDGET_CONFIRMATION_REQUIRED` even if the flags are already passed, and **persists both** `high_value_challenged_at` and `over_budget_challenged_at` (as applicable) on the `confirmations` row by returning `{ ok: false, error }` from the transaction instead of throwing. A subsequent call succeeds only when **all** required flags are set. Note: the server cannot prove an external MCP client's user actually agreed.
 
 Two concurrent `place_order` calls with the same `confirmation_id` serialize on the PostgreSQL `FOR UPDATE` row lock; the first succeeds and creates one order, while the second receives `CONFIRMATION_USED`.
 

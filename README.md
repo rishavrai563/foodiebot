@@ -119,7 +119,7 @@ Choose **Streamable HTTP**, URL `http://localhost:8787/mcp`, and header `Authori
 - Unit tests (rules, strict allergen phrases, clock, IST midnight hours, ETA, affirmative matching, search normalization, lifecycle): `pnpm test`
 - Strict eval grader do-nothing baseline test: `pnpm --filter @twiggy/evals test:grader`
 - Next.js production build: `pnpm --filter @twiggy/web build`
-- Red-team MCP security suite (19 cases, with API running): `pnpm --filter @twiggy/evals redteam`
+- Red-team MCP security suite (20 cases, with API running): `pnpm --filter @twiggy/evals redteam`
 - REST/cookie/token/cart/cancel/SSE/MCP smoke suite (5 suites, with API running): `pnpm --filter @twiggy/evals smoke`
 - Full strict end-to-end eval suite (40 intents + 9 extra + 6 Hinglish + 3 multi-turn, resumable & rate-limit aware): `pnpm eval`
 
@@ -127,7 +127,7 @@ Choose **Streamable HTTP**, URL `http://localhost:8787/mcp`, and header `Authori
 
 - **Unit tests (`pnpm test`):** **19/19 passed**
 - **Do-nothing eval baseline (`pnpm --filter @twiggy/evals test:grader`):** **0/40 passed** (both canned replies rejected)
-- **MCP red-team (`evals/src/redteam.ts`):** **19/19 passed** against live local API (includes allergen phrase mapping, stored unknown fail-closed, persistent exclusions across empty/search/menu, `confirm_raise_budget`, two-step `place_order` rejecting premature flags, `spicy`/`biriyani` search, and all 8 injection checks)
+- **MCP red-team (`evals/src/redteam.ts`):** **20/20 passed** against live local API (includes allergen phrase mapping, stored unknown fail-closed, persistent exclusions across empty/search/menu, `confirm_raise_budget`, two-step `place_order` recording both challenges on first call, elicitation-declaring client receiving normal confirmation errors without `INTERNAL_ERROR`, `spicy`/`biriyani` ranking without desserts, and all 8 injection checks)
 - **API/SSE/Auth smoke (`evals/src/api-smoke.ts`):** **5/5 passed** against live local API
 - **Strict end-to-end LLM eval (`evals/report.md`, `gemini-3.5-flash-lite`, `EVAL_NOW=2026-12-27T14:00:00Z`, commit `57584ed`):**
 
@@ -169,7 +169,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, 12-table schema, 
 ## Known Limits
 
 - **Night testing (`02:00–10:00 IST`):** With `ENFORCE_HOURS=true`, all restaurants are closed between `02:00` and `10:00 IST`. Set `ENFORCE_HOURS=false` if judges expect daytime availability during night hours.
-- **External MCP confirmation:** When an MCP client supports **elicitation**, `/mcp` asks the user directly via `elicitInput` on high-value/over-budget challenges. Without elicitation, the server enforces a persisted two-step challenge (`high_value_challenged_at` / `over_budget_challenged_at`) and fresh single-use `confirmation_id`, **but cannot prove a human agreed**.
+- **External MCP confirmation:** The server enforces a persisted two-step challenge (`high_value_challenged_at` and `over_budget_challenged_at` recorded together on the first call) and fresh single-use `confirmation_id` binding, **but cannot prove an external MCP client's user agreed**.
 - **Gemini free tier:** `gemini-3.5-flash-lite` enforces `15` req/min and `500` req/day on free tier; `pnpm eval` caches progress and backs off on `429`.
 - **Browser voice API:** Requires a browser supporting `SpeechRecognition` (e.g., Chrome/Edge); unsupported browsers gracefully hide the mic button while keeping text chat.
 
@@ -185,3 +185,4 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, 12-table schema, 
 | 2026-12-27 | Antigravity | Phase 5–7: resumable, rate-limit-aware evaluation runner with independent graders (40 intents, 9 additional high-value/injection cases and 6 Hinglish cases); browser-based voice input/output, Hinglish support, Hindi allergen synonyms, Orders tab, `ARCHITECTURE.md` and finalized `README.md` | Started Docker Desktop, reviewed the evaluation results (51/55, with 0 constraint violations), checked failed evaluation cases and grading outcomes, tested voice and Hinglish interactions, and requested that all changes remain uncommitted until manually reviewed. |
 | 2026-12-27 | Antigravity | Redesigned `apps/web` (`globals.css`, `layout.tsx`, `page.tsx`, `AppHeader`, `CartPanel`, `/login`, `/signup`, `/chat`) using the duplicated Figma UI kit palette (`#03081F`, `#FC8A06`, `#028643`), `Poppins` font, pill CTAs, emerald basket header, and stacked notification hero; verified `next build` passes | Duplicated the Figma Community UI kit to drafts and connected the Figma plugin |
 | 2026-12-27 | Antigravity | Implemented 7 security & eval hardening fixes as separate commits (`c838966`–`57584ed`): strict allergen phrase mapping & fail-closed unknown terms, persistent chat exclusions/`max_total`, `confirm_raise_budget`, persisted two-step `place_order` challenges + MCP elicitation, expanded English/Hinglish affirmatives, `spicy`/spelling search normalization, and strict positive/multi-turn evals (`0/40` do-nothing baseline); verified `typecheck`, `19/19` unit, `5/5` smoke, `19/19` red-team, and `46/52` strict eval (`0` constraint violations, halted at 500 RPD quota) | Directed all 7 fixes and reviewed final eval results |
+| 2026-12-27 | Antigravity | Single commit fixing 4 review items: removed MCP elicitation from `place_order` (+ red-team case & docs update), recorded both high-value and over-budget challenge timestamps together on first `place_order` call (+ updated `agent.ts` & tests), ranked dish-name matches above restaurant-name-only matches in search, and clarified soft `default_budget` + proactive dish selection/language matching in Genie prompt; verified `typecheck`, `19/19` unit, `5/5` smoke, `20/20` red-team (Gemini 500 RPD quota blocked LLM re-run) | Directed all 4 fixes in a single commit |

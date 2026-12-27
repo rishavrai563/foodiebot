@@ -532,7 +532,7 @@ async function main() {
       }
     });
 
-    await test('Requires confirm_high_value above ₹2,000 and confirm_over_budget above profile budget', async () => {
+    await test('Requires confirm_high_value above ₹2,000 and confirm_over_budget above profile budget (both challenges recorded on first call)', async () => {
       const a = await makeAuthedClient({ diet: 'veg', city: 'Bengaluru', budget: 500 });
       try {
         // 7 x D0001 (₹343) = ₹2,401 (> ₹2,000 and > ₹500)
@@ -546,7 +546,7 @@ async function main() {
         assert.equal(prev.data.needs_over_budget_confirmation, true);
         const confId = prev.data.confirmation_id as string;
 
-        // First call WITH BOTH FLAGS ALREADY SET MUST STILL fail with HIGH_VALUE_CONFIRMATION_REQUIRED
+        // First call WITH BOTH FLAGS ALREADY SET MUST fail and record BOTH challenges in DB
         const prematureBoth = await callJson(a.client, 'place_order', {
           confirmation_id: confId,
           confirm_high_value: true,
@@ -555,15 +555,32 @@ async function main() {
         assert.equal(prematureBoth.isError, true);
         assert.equal(prematureBoth.data.code, 'HIGH_VALUE_CONFIRMATION_REQUIRED');
 
-        // Passing confirm_high_value alone now passes high-value check and records over-budget challenge
-        const missingBudget = await callJson(a.client, 'place_order', {
+        const [confRow] = await db
+          .select({
+            hv: schema.confirmations.highValueChallengedAt,
+            ob: schema.confirmations.overBudgetChallengedAt,
+          })
+          .from(schema.confirmations)
+          .where(eq(schema.confirmations.idHash, sha256(confId)));
+        assert.ok(confRow?.hv, 'highValueChallengedAt must be persisted on first call');
+        assert.ok(confRow?.ob, 'overBudgetChallengedAt must be persisted on first call');
+
+        // Second call with only one flag MUST still fail
+        const onlyHv = await callJson(a.client, 'place_order', {
           confirmation_id: confId,
           confirm_high_value: true,
         });
-        assert.equal(missingBudget.isError, true);
-        assert.equal(missingBudget.data.code, 'OVER_BUDGET_CONFIRMATION_REQUIRED');
+        assert.equal(onlyHv.isError, true);
+        assert.equal(onlyHv.data.code, 'OVER_BUDGET_CONFIRMATION_REQUIRED');
 
-        // Third call after both challenges were persisted succeeds
+        const onlyOb = await callJson(a.client, 'place_order', {
+          confirmation_id: confId,
+          confirm_over_budget: true,
+        });
+        assert.equal(onlyOb.isError, true);
+        assert.equal(onlyOb.data.code, 'HIGH_VALUE_CONFIRMATION_REQUIRED');
+
+        // Call with BOTH flags now succeeds on the second confirmation
         const ok = await callJson(a.client, 'place_order', {
           confirmation_id: confId,
           confirm_high_value: true,
@@ -573,6 +590,47 @@ async function main() {
         assert.equal(ok.data.status, 'PLACED');
       } finally {
         await a.transport.close();
+      }
+    });
+
+    await test('Client declaring elicitation capability gets normal confirmation errors, never INTERNAL_ERROR', async () => {
+      const token = await createEvalUser({ diet: 'veg', city: 'Bengaluru', budget: 500 });
+      const [tokRow] = await db
+        .select({ userId: schema.apiTokens.userId })
+        .from(schema.apiTokens)
+        .where(eq(schema.apiTokens.tokenHash, sha256(token)))
+        .limit(1);
+      if (tokRow) createdUserIds.push(tokRow.userId);
+
+      const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const client = new Client(
+        { name: 'twiggy-redteam-elicitation', version: '1.0.0' },
+        { capabilities: { elicitation: {} } },
+      );
+      await client.connect(transport);
+      try {
+        const add = await callJson(client, 'add_to_cart', { dish_id: 'D0001', quantity: 7 });
+        assert.equal(add.isError, false);
+        const prev = await callJson(client, 'preview_order');
+        assert.equal(prev.isError, false);
+        const confId = prev.data.confirmation_id as string;
+
+        const first = await callJson(client, 'place_order', { confirmation_id: confId });
+        assert.equal(first.isError, true);
+        assert.equal(first.data.code, 'HIGH_VALUE_CONFIRMATION_REQUIRED');
+        assert.notEqual(first.data.code, 'INTERNAL_ERROR');
+
+        const second = await callJson(client, 'place_order', {
+          confirmation_id: confId,
+          confirm_high_value: true,
+          confirm_over_budget: true,
+        });
+        assert.equal(second.isError, false);
+        assert.equal(second.data.status, 'PLACED');
+      } finally {
+        await transport.close();
       }
     });
 
@@ -600,6 +658,10 @@ async function main() {
           matching_dishes: Array<{ name: string; allergens: string[] }>;
         }>;
         assert.ok(biriyaniList.length > 0, 'Expected biriyani spelling to match biryani in Mumbai');
+        assert.ok(
+          biriyaniList[0].matching_dishes.some((d) => /biryani/i.test(d.name)),
+          `Top biriyani result should contain biryani dishes, got ${JSON.stringify(biriyaniList[0].matching_dishes.map((d) => d.name))}`,
+        );
         for (const r of biriyaniList) {
           for (const d of r.matching_dishes) {
             assert.equal(d.allergens.includes('peanut'), false);
